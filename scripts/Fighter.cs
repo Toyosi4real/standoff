@@ -224,7 +224,7 @@ public partial class Fighter : CharacterBody3D
     public void Drive(Vector3 wish, bool sprint, double delta)
     {
         var dt = (float)delta;
-        _flash = Mathf.MoveToward(_flash, 0, dt * 3);
+        _flash = Mathf.MoveToward(_flash, 0, dt * 3 / Mathf.Max((float)Engine.TimeScale, 0.05f));   // the flash is brief in real time, even in slow motion
         _suit.SetShaderParameter("flash", _flash);
         if (Down) { Velocity = Vector3.Zero; return; }
         if (_lock > 0) { _lock -= dt; wish = Vector3.Zero; }
@@ -248,7 +248,13 @@ public partial class Fighter : CharacterBody3D
             var speed = Kit.Speed * Stance switch { Stance.Crouch => CrouchSpeed, Stance.Prone => CrawlSpeed, _ => sprint ? SprintSpeed : WalkSpeed };
             velocity = wish * speed;
             Stamina = Mathf.Clamp(Stamina + dt * (sprint ? -0.22f / Kit.StaminaPool : 0.16f * Kit.Recovery / Kit.StaminaPool), 0, 1);
-            if (moving) Facing = Facing.Slerp(wish.Normalized(), Mathf.Min(1, dt * 12)).Normalized();
+            if (moving)
+            {
+                var want = wish.Normalized();
+                // Turn by angle: it has an answer even when asked to face straight back.
+                var yaw = Mathf.LerpAngle(Mathf.Atan2(Facing.X, Facing.Z), Mathf.Atan2(want.X, want.Z), Mathf.Min(1, dt * 12));
+                Facing = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+            }
             Show(Stance switch
             {
                 Stance.Crouch => moving ? "Crouch_Fwd" : "Crouch_Idle",

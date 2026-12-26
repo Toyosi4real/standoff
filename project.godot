@@ -2,6 +2,7 @@ config_version=5
 
 [application]
 config/name="Standoff"
+config/icon="res://icon.png"
 config/description="A 3D duel of nerve: three bullets, a laser sight, and nowhere to hide for long."
 run/main_scene="res://main.tscn"
 config/quit_on_go_back=false

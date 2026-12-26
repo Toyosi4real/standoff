@@ -10,6 +10,8 @@ public partial class Sfx : Node
     private readonly System.Collections.Generic.Dictionary<string, AudioStreamWav> _sounds = new();
     private readonly AudioStreamPlayer[] _voices = new AudioStreamPlayer[8];
     private int _next;
+    /// <summary>Added to every sound's volume, in decibels. The trailer turns effects down under its music.</summary>
+    public float Gain;
 
     public override void _Ready()
     {
@@ -43,6 +45,6 @@ public partial class Sfx : Node
     public void Play(string name, float volumeDb = 0, float pitch = 1)
     {
         var voice = _voices[_next++ % _voices.Length];
-        voice.Stream = _sounds[name]; voice.VolumeDb = volumeDb; voice.PitchScale = pitch; voice.Play();
+        voice.Stream = _sounds[name]; voice.VolumeDb = volumeDb + Gain; voice.PitchScale = pitch; voice.Play();
     }
 }

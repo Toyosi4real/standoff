@@ -97,6 +97,10 @@ public partial class Game : Node3D
             if (argument.StartsWith("--credits=")) Profile.Credits = argument[10..].ToInt();
             if (argument.StartsWith("--frames=")) _frames = argument[9..].ToInt();
             if (argument == "--play") CallDeferred(nameof(Begin));
+            if (argument.StartsWith("--score=")) { Score.Compose().SaveToWav(argument[8..]); GetTree().Quit(); return; }
+            if (argument == "--trailer") { _trailer = true; _watching = true; _hud.Level = 2; }
+            if (argument.StartsWith("--from=")) _clock = argument[7..].ToFloat();
+            if (argument.StartsWith("--until=")) _until = argument[8..].ToFloat();
             if (argument == "--armoury") { _hud.Screen = Screen.Armoury; }
             if (argument.StartsWith("--pose=")) { _pose = argument[7..]; _watching = false; _hud.Visible = false; foreach (var cover in _arena.Covers) cover.Visible = false; }
         }
@@ -104,6 +108,7 @@ public partial class Game : Node3D
         _hud.Touching = _touching;
         _hud.Refresh();
         _camera.PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off;
+        if (_trailer) { Roll(); return; }
         if (_simulated || _watching) Begin();
     }
 
@@ -123,7 +128,7 @@ public partial class Game : Node3D
                 FighterName = cast[i].Name, Female = cast[i].Female, Trim = i == 0 ? Arena.Mine : Arena.Theirs,
                 Shirt = i == 0 ? new Color(0.2f, 0.23f, 0.15f) : new Color(0.46f, 0.39f, 0.27f),
                 Trousers = i == 0 ? new Color(0.1f, 0.1f, 0.1f) : new Color(0.2f, 0.2f, 0.19f),
-                Kit = i == 0 ? Profile.Loadout() : rival,
+                Kit = i == 0 ? (_trailer ? Loadout.Build(Weapon.Find("match"), 3, 3, 5, 5, 5) : Profile.Loadout()) : rival,
             };
             _world.AddChild(fighter);
             _fighters[i] = fighter;
@@ -247,7 +252,7 @@ public partial class Game : Node3D
                 Of(Side.Left).SetAiming(false); Of(Side.Right).SetAiming(false);
                 var won = _duel.RoundWinner == Side.Left;
                 _hud.Say(won ? "HIT" : "YOU'RE DOWN", $"{_duel.Score(Side.Left)} to {_duel.Score(Side.Right)}", won ? Arena.Accent : Arena.Theirs);
-                if (!_simulated) { Engine.TimeScale = 0.25f; _slow = 1.1f; }
+                if (!_simulated) { Engine.TimeScale = 0.25f; _slow = _trailer ? 1.6f : 1.1f; }
                 break;
             case Phase.MatchOver:
                 if (_simulated)
@@ -256,6 +261,7 @@ public partial class Game : Node3D
                     GetTree().Quit();
                     return;
                 }
+                if (_trailer) { CallDeferred(nameof(Begin)); return; }
                 _hud.Pay = Profile.Reward(_duel.MatchWinner == Side.Left, _duel.Score(Side.Left), _hud.Level);
                 Save();
                 _hud.Screen = Screen.Over; _hud.Refresh();
@@ -324,6 +330,7 @@ public partial class Game : Node3D
         if (GetTree().Paused) return;
         var dt = (float)delta;
         _time += dt;
+        if (_trailer && _stage != "") { Staged(dt); return; }
         if (_hud.Screen is Screen.Play or Screen.Over)
         {
             _duel.Tick(dt);
@@ -352,7 +359,7 @@ public partial class Game : Node3D
             fighter.Sway = new Vector2(Mathf.Sin(_time * 1.9f + i * 2.1f) + 0.5f * Mathf.Sin(_time * 4.3f + i), Mathf.Sin(_time * 2.6f + i * 1.3f) + 0.5f * Mathf.Sin(_time * 5.1f)) * drift * 0.66f;
         }
         var me0 = Of(Side.Left);
-        _touch.Visible = _touching && _hud.Screen == Screen.Play && _bots[0] == null;
+        _touch.Visible = (_touching && _hud.Screen == Screen.Play && _bots[0] == null) || _phone;
         _touch.Shooting = _duel.Phase == Phase.Turn && _duel.Shooter == Side.Left;
         _touch.Crouched = _crouch; _touch.Prone = _prone;
         _touch.RollReady = Mathf.Clamp(me0.Stamina / me0.RollCost, 0, 1);
@@ -412,7 +419,10 @@ public partial class Game : Node3D
             var next = bullet.At + bullet.Direction * bullet.Speed * dt;
             var query = PhysicsRayQueryParameters3D.Create(bullet.At, next, ShotMask);
             query.CollideWithAreas = true;
-            query.Exclude = new Godot.Collections.Array<Rid> { Of(bullet.From).HurtRid };
+            // In the trailer's staged scenes the fighter being filmed cannot be hit, so the scene can run to its end.
+            var spared = new Godot.Collections.Array<Rid> { Of(bullet.From).HurtRid };
+            if (_stage != "") spared.Add(Of(Side.Left).HurtRid);
+            query.Exclude = spared;
             var struck = space.IntersectRay(query);
             bullet.Flown += bullet.Speed * dt;
             var over = false;
@@ -478,7 +488,7 @@ public partial class Game : Node3D
         for (var i = 0; i < 2; i++)
         {
             var me = _fighters[i]; var laser = _lasers[i];
-            laser.On = me != null && me.Aiming && !me.Down && _duel.Phase == Phase.Turn;
+            laser.On = me != null && me.Aiming && !me.Down && _duel.Phase == Phase.Turn && _stage != "guns";
             laser.Beam.Visible = laser.Dot.Visible = laser.Light.Visible = laser.On;
             if (!laser.On || me == null) continue;
             var exclude = new Godot.Collections.Array<Rid> { me.HurtRid };
@@ -563,7 +573,7 @@ public partial class Game : Node3D
             _slow -= real;
             if (_slow <= 0) Engine.TimeScale = 1;
         }
-        Film(real);
+        if (_trailer) Direct(real); else Film(real);
         if (_shots != "") Snap(real);
     }
 

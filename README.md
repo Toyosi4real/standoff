@@ -98,3 +98,24 @@ plays a whole match, computer against computer, at eight times speed with nothin
 ## Credits
 
 Characters and animations are by Quaternius (CC0). See [CREDITS.md](CREDITS.md). The code is under the [MIT licence](LICENSE).
+
+## Phone builds
+
+`export_presets.cfg` holds an Android and an iPhone preset. Both need Godot's 4.8 .NET export templates.
+
+- **Android:** with Java 17 and the Android SDK (build tools 36.1.0) set in Godot's editor settings,
+  `godot --headless --export-debug Android build/android/Standoff.apk` produces a signed arm64 APK.
+- **iPhone:** `godot --headless --export-debug iOS build/ios/Standoff.xcodeproj` writes an Xcode project
+  (set your Apple team ID in the preset first). It builds for a real iPhone. Godot's .NET templates do not
+  include an Apple-silicon simulator build, so it cannot run in the iOS Simulator on an M-series Mac.
+
+## Trailer
+
+The game can film itself. `--trailer` runs a four-minute directed sequence: live matches between two computer
+players, staged scenes for each move, scripted cameras that cut on the beat, title graphics drawn in code
+(`scripts/Promo.cs`) and a soundtrack generated from arithmetic (`scripts/Score.cs`).
+
+    godot --write-movie trailer.avi --fixed-fps 60 -- --trailer
+
+`--from=` and `--until=` (seconds) render part of it. Keep the window uncovered while it records: macOS stops
+drawing a hidden window.
