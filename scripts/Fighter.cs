@@ -154,7 +154,8 @@ public partial class Fighter : CharacterBody3D
         _gun = Gun.Make(Kit.Weapon, Trim);
         // Turned so the barrel runs along the hand, and set down into the palm.
         _gun.RotationDegrees = new Vector3(-90, 0, 180);
-        _gun.Position = new Vector3(0, 0.1f, -0.03f);
+        // Seat the grip in the fist: up and a little forward, measured along the gun itself.
+        _gun.Position = new Vector3(0, 0.1f, -0.03f) + _gun.Basis * new Vector3(0, 0.05f, 0.012f);
         hand.AddChild(_gun);
     }
 

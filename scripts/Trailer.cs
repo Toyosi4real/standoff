@@ -49,7 +49,7 @@ public partial class Game
         _studio.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(8, 0.1f, 8), Material = matte }, Position = new Vector3(0, -0.22f, 0) });
         _studio.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(8, 6, 0.1f), Material = matte }, Position = new Vector3(0, 0, -1.4f) });
         _studio.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(8, 0.1f, 8), Material = matte }, Position = new Vector3(0, 1.6f, 0) });
-        _studio.AddChild(new SpotLight3D { Position = new Vector3(-0.5f, 0.7f, 0.7f), LightEnergy = 5f, SpotRange = 4, SpotAngle = 40, LightColor = new Color(1f, 0.93f, 0.82f), ShadowEnabled = true });
+        _studio.AddChild(new SpotLight3D { Position = new Vector3(-0.5f, 0.7f, 0.7f), LightEnergy = 2.6f, SpotRange = 4, SpotAngle = 40, LightColor = new Color(1f, 0.93f, 0.82f), ShadowEnabled = true });
         _studio.AddChild(new OmniLight3D { Position = new Vector3(0.5f, 0.3f, -0.35f), LightEnergy = 2.2f, OmniRange = 2.5f, LightColor = new Color(0.6f, 0.75f, 1f) });
         _studio.GetChild<SpotLight3D>(3).LookAtFromPosition(new Vector3(-0.5f, 0.7f, 0.7f), Vector3.Zero, Vector3.Up);
         _studio.AddChild(new OmniLight3D { Position = new Vector3(-0.3f, 0.1f, 0.6f), LightEnergy = 1.6f, OmniRange = 2.5f, LightColor = new Color(1f, 0.95f, 0.88f) });
@@ -246,11 +246,11 @@ public partial class Game
             for (var i = 0; i < _display.Count; i++)
             {
                 _display[i].Visible = i == index;
-                _display[i].Position = new Vector3(0, 0, 0);
+                _display[i].Position = new Vector3(i >= 2 ? -0.1f : -0.06f, 0.03f, 0);
                 _display[i].Rotation = new Vector3(0, Mathf.Pi / 2 - 0.55f + (_clock - 130.4f - index * 4.4f) * 0.26f, 0);
             }
             var home = _studio.GlobalPosition;
-            _camera.GlobalPosition = home + new Vector3(0.2f, 0.08f, 0.8f);
+            _camera.GlobalPosition = home + new Vector3(0.2f, 0.08f, 0.86f);
             _camera.LookAt(home + new Vector3(0.2f, -0.02f, 0), Vector3.Up);
             _camera.Fov = 30;
             return;
