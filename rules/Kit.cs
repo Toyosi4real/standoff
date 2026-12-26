@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Standoff.Rules;
+
+/// <summary>A handgun a fighter can carry. Every one has a laser sight under the barrel.</summary>
+/// <param name="Velocity">How fast the bullet travels, in metres a second.</param>
+/// <param name="Squeeze">Seconds between pulling the trigger and the shot.</param>
+/// <param name="Sway">How much the aim drifts in the hand, in thousandths of a radian.</param>
+public sealed record Weapon(string Id, string Name, string About, int Price, float Velocity, float Squeeze, float Sway)
+{
+    public const int TopLevel = 3;
+
+    public static readonly IReadOnlyList<Weapon> All = new[]
+    {
+        new Weapon("service", "Service 9", "9 mm duty pistol. Dependable and free.", 0, 56, 0.34f, 9),
+        new Weapon("compact", "Compact 45", "Heavier round, quicker trigger.", 900, 60, 0.28f, 8),
+        new Weapon("magnum", "Magnum Six", "Six-shot revolver. Very fast bullet, heavy in the hand.", 2200, 78, 0.36f, 11),
+        new Weapon("match", "Longslide Match", "Competition pistol. Steady, quick and fast.", 4200, 72, 0.22f, 5),
+    };
+
+    public static Weapon Find(string id) => All.FirstOrDefault(w => w.Id == id) ?? All[0];
+
+    /// <summary>What it costs to take this gun from <paramref name="level"/> to the next.</summary>
+    public int TuneCost(int level) => 350 + Price / 6 + level * 450;
+
+    // Each level of gunsmith work: a faster bullet, a lighter trigger, a steadier hold.
+    public float VelocityAt(int level) => Velocity * (1 + 0.06f * level);
+    public float SqueezeAt(int level) => Squeeze * (1 - 0.08f * level);
+    public float SwayAt(int level) => Sway * (1 - 0.15f * level);
+}
+
+/// <summary>The things about a fighter that training improves.</summary>
+public enum Skill { Armour, Strength, Stamina, Focus }
+
+/// <summary>What a fighter takes into a duel, worked out from their upgrades.</summary>
+public readonly record struct Loadout(Weapon Weapon, int WeaponLevel, int Plates, float Speed, float RollReach, float StaminaPool, float Recovery, float Steadiness)
+{
+    public float Velocity => Weapon.VelocityAt(WeaponLevel);
+    public float Squeeze => Weapon.SqueezeAt(WeaponLevel);
+    /// <summary>How far the aim wanders, in radians.</summary>
+    public float Sway => Weapon.SwayAt(WeaponLevel) * Steadiness / 1000f;
+
+    public static Loadout Build(Weapon weapon, int weaponLevel, int armour, int strength, int stamina, int focus) => new(
+        weapon, weaponLevel,
+        Plates: armour,
+        Speed: 1 + 0.04f * strength,
+        RollReach: 1 + 0.06f * strength,
+        StaminaPool: 1 + 0.18f * stamina,
+        Recovery: 1 + 0.12f * stamina,
+        Steadiness: 1 - 0.14f * focus);
+}
+
+/// <summary>
+/// The player's progress: credits earned, guns owned and how far each skill has been trained.
+/// It turns into text and back so it can be kept between sessions. Nothing here costs real money.
+/// </summary>
+public sealed class Profile
+{
+    public const int ArmourTop = 3, SkillTop = 5;
+
+    public int Credits { get; set; }
+    public string Equipped { get; set; } = "service";
+    public Dictionary<string, int> Guns { get; set; } = new() { ["service"] = 0 };
+    public Dictionary<string, int> Skills { get; set; } = new();
+    public int Wins { get; set; }
+    public int Duels { get; set; }
+
+    public int Level(Skill skill) => Skills.GetValueOrDefault(skill.ToString());
+    public static int Top(Skill skill) => skill == Skill.Armour ? ArmourTop : SkillTop;
+    public bool Owns(string gun) => Guns.ContainsKey(gun);
+    public int GunLevel(string gun) => Guns.GetValueOrDefault(gun);
+
+    /// <summary>What the next level of a skill costs, or null if it is already at the top.</summary>
+    public int? Cost(Skill skill)
+    {
+        var level = Level(skill);
+        if (level >= Top(skill)) return null;
+        return skill == Skill.Armour ? 700 + level * 900 : 300 + level * 350;
+    }
+
+    public bool Train(Skill skill)
+    {
+        if (Cost(skill) is not { } cost || Credits < cost) return false;
+        Credits -= cost;
+        Skills[skill.ToString()] = Level(skill) + 1;
+        return true;
+    }
+
+    public bool Buy(Weapon weapon)
+    {
+        if (Owns(weapon.Id) || Credits < weapon.Price) return false;
+        Credits -= weapon.Price;
+        Guns[weapon.Id] = 0;
+        return true;
+    }
+
+    public bool Equip(Weapon weapon)
+    {
+        if (!Owns(weapon.Id)) return false;
+        Equipped = weapon.Id;
+        return true;
+    }
+
+    public int? TuneCost(Weapon weapon) => Owns(weapon.Id) && GunLevel(weapon.Id) < Weapon.TopLevel ? weapon.TuneCost(GunLevel(weapon.Id)) : null;
+
+    public bool Tune(Weapon weapon)
+    {
+        if (TuneCost(weapon) is not { } cost || Credits < cost) return false;
+        Credits -= cost;
+        Guns[weapon.Id]++;
+        return true;
+    }
+
+    public Loadout Loadout()
+    {
+        var weapon = Owns(Equipped) ? Weapon.Find(Equipped) : Weapon.All[0];
+        return Rules.Loadout.Build(weapon, GunLevel(weapon.Id), Level(Skill.Armour), Level(Skill.Strength), Level(Skill.Stamina), Level(Skill.Focus));
+    }
+
+    /// <summary>Pays out for a finished match and returns the amount. Harder opponents pay more, and losing still pays a little.</summary>
+    public int Reward(bool won, int roundsWon, int difficulty)
+    {
+        var pay = (int)((roundsWon * 120 + (won ? 400 : 80)) * (1 + 0.5f * Math.Clamp(difficulty, 0, 2)));
+        Credits += pay; Duels++;
+        if (won) Wins++;
+        return pay;
+    }
+
+    public string Save() => JsonSerializer.Serialize(this, ProfileJson.Default.Profile);
+
+    /// <summary>Reads a saved profile. Anything unreadable or tampered into nonsense gives a fresh start rather than a crash.</summary>
+    public static Profile Load(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return new Profile();
+        try
+        {
+            var profile = JsonSerializer.Deserialize(text, ProfileJson.Default.Profile) ?? new Profile();
+            profile.Credits = Math.Max(0, profile.Credits);
+            profile.Guns ??= new();
+            profile.Skills ??= new();
+            foreach (var gun in profile.Guns.Keys.ToList())
+            {
+                if (Weapon.All.All(w => w.Id != gun)) profile.Guns.Remove(gun);
+                else profile.Guns[gun] = Math.Clamp(profile.Guns[gun], 0, Weapon.TopLevel);
+            }
+            profile.Guns.TryAdd("service", 0);
+            foreach (var skill in Enum.GetValues<Skill>())
+                if (profile.Skills.ContainsKey(skill.ToString())) profile.Skills[skill.ToString()] = Math.Clamp(profile.Skills[skill.ToString()], 0, Top(skill));
+            if (!profile.Owns(profile.Equipped)) profile.Equipped = "service";
+            return profile;
+        }
+        catch (JsonException) { return new Profile(); }
+    }
+}
+
+/// <summary>Written out at build time, so saving works on phones, where code cannot be inspected while it runs.</summary>
+[JsonSerializable(typeof(Profile))]
+internal sealed partial class ProfileJson : JsonSerializerContext;
