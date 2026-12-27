@@ -274,6 +274,11 @@ var tests = new List<(string Name, Action Run)>
         var q = Profile.Load("\uFEFF{\"Credits\":40,\"Guns\":{\"compact\":2}}");
         Same(40, q.Credits); Same(2, q.GunLevel("compact"));
     }),
+    ("skills that do not exist are dropped from a loaded save", () =>
+    {
+        var q = Profile.Load("{\"Skills\":{\"Luck\":9,\"focus\":4,\"2\":3,\"Focus\":2}}");
+        Same(1, q.Skills.Count); Same(2, q.Level(Skill.Focus)); Same(0, q.Level(Skill.Stamina));
+    }),
     ("an edited save cannot claim more wins than duels", () =>
     {
         var q = Profile.Load("{\"Wins\":12,\"Duels\":5}");

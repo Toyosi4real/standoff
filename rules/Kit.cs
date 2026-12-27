@@ -152,8 +152,12 @@ public sealed class Profile
                 else profile.Guns[gun] = Math.Clamp(profile.Guns[gun], 0, Weapon.TopLevel);
             }
             profile.Guns.TryAdd("service", 0);
-            foreach (var skill in Enum.GetValues<Skill>())
-                if (profile.Skills.ContainsKey(skill.ToString())) profile.Skills[skill.ToString()] = Math.Clamp(profile.Skills[skill.ToString()], 0, Top(skill));
+            foreach (var name in profile.Skills.Keys.ToList())
+            {
+                // Only the exact names count, so a number in place of a name is no skill either.
+                if (Enum.TryParse<Skill>(name, out var skill) && skill.ToString() == name) profile.Skills[name] = Math.Clamp(profile.Skills[name], 0, Top(skill));
+                else profile.Skills.Remove(name);
+            }
             if (profile.Equipped is null || !profile.Owns(profile.Equipped)) profile.Equipped = "service";
             return profile;
         }
