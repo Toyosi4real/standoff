@@ -150,7 +150,7 @@ public sealed class Profile
             profile.Guns.TryAdd("service", 0);
             foreach (var skill in Enum.GetValues<Skill>())
                 if (profile.Skills.ContainsKey(skill.ToString())) profile.Skills[skill.ToString()] = Math.Clamp(profile.Skills[skill.ToString()], 0, Top(skill));
-            if (!profile.Owns(profile.Equipped)) profile.Equipped = "service";
+            if (profile.Equipped is null || !profile.Owns(profile.Equipped)) profile.Equipped = "service";
             return profile;
         }
         catch (JsonException) { return new Profile(); }

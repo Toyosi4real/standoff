@@ -191,6 +191,12 @@ var tests = new List<(string Name, Action Run)>
         Same(0, q.Credits); Same("service", q.Equipped); True(!q.Owns("tank")); Same(Weapon.TopLevel, q.GunLevel("magnum"));
         Same(Profile.ArmourTop, q.Level(Skill.Armour)); Same(0, q.Level(Skill.Stamina)); True(q.Owns("service"));
     }),
+    ("a save with its fields blanked out still loads", () =>
+    {
+        var q = Profile.Load("{\"Credits\":40,\"Equipped\":null,\"Guns\":null,\"Skills\":null}");
+        Same(40, q.Credits); Same("service", q.Equipped); True(q.Owns("service")); Same(0, q.Level(Skill.Focus));
+        Same("Service 9", q.Loadout().Weapon.Name);
+    }),
 };
 
 var failed = 0;
