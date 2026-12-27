@@ -94,7 +94,7 @@ public partial class Game : Node3D
             if (argument == "--menu") _watching = false;
             // Lets the phone controls be tried on a computer, with the mouse standing in for a finger.
             if (argument == "--touch") { _touching = true; Input.EmulateTouchFromMouse = true; }
-            if (argument.StartsWith("--credits=")) Profile.Credits = argument[10..].ToInt();
+            if (argument.StartsWith("--credits=")) Profile.Credits = Mathf.Max(0, argument[10..].ToInt());
             if (argument.StartsWith("--frames=")) _frames = argument[9..].ToInt();
             if (argument == "--play") CallDeferred(nameof(Begin));
             if (argument.StartsWith("--score=")) { Score.Compose().SaveToWav(argument[8..]); GetTree().Quit(); return; }
