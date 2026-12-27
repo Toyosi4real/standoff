@@ -118,6 +118,46 @@ var tests = new List<(string Name, Action Run)>
         d.Fire(); d.Landed(true);
         Same("Intro,Turn,RoundOver", string.Join(",", seen));
     }),
+    ("a miss with bullets left keeps the turn going", () =>
+    {
+        var d = InTurn();
+        d.Fire(); d.Landed(false);
+        Same(Phase.Turn, d.Phase); Same(Side.Left, d.Shooter); Same(Duel.Magazine - 1, d.Bullets); True(d.CanFire);
+    }),
+    ("a landing with nothing in the air is ignored", () =>
+    {
+        var d = InTurn();
+        d.Landed(true);
+        Same(Phase.Turn, d.Phase); Same(0, d.Score(Side.Left)); Same(0, d.InFlight);
+    }),
+    ("a stray bullet from the last round cannot score in the next", () =>
+    {
+        var d = InTurn();
+        d.Fire(); d.Fire(); d.Landed(true);
+        d.Tick(Duel.RoundOverSeconds + 0.01f);
+        d.Tick(Duel.IntroSeconds + 0.01f);
+        d.Landed(true);
+        Same(Phase.Turn, d.Phase); Same(1, d.Score(Side.Left)); Same(0, d.Score(Side.Right));
+    }),
+    ("leaving a match stops the clock and the gun", () =>
+    {
+        var d = InTurn();
+        d.Stop();
+        Same(Phase.Idle, d.Phase); True(!d.Fire());
+        d.Tick(Duel.TurnSeconds * 2);
+        Same(Phase.Idle, d.Phase);
+    }),
+    ("a finished match stays finished", () =>
+    {
+        var d = new Duel(1);
+        d.StartMatch(Side.Left);
+        d.Tick(Duel.IntroSeconds + 0.01f);
+        d.Fire(); d.Landed(true);
+        d.Tick(Duel.RoundOverSeconds + 0.01f);
+        Same(Phase.MatchOver, d.Phase); Same(Side.Left, d.MatchWinner);
+        d.Tick(60); True(!d.Fire());
+        Same(Phase.MatchOver, d.Phase); Same(1, d.Score(Side.Left)); Same(1, d.Round);
+    }),
     ("a match needs at least one round to win", () =>
     {
         try { _ = new Duel(0); } catch (ArgumentOutOfRangeException) { return; }
@@ -144,6 +184,18 @@ var tests = new List<(string Name, Action Run)>
         True(!p.Equip(Weapon.Find("magnum")));
         p.Buy(Weapon.Find("magnum"));
         True(p.Equip(Weapon.Find("magnum"))); Same("Magnum Six", p.Loadout().Weapon.Name);
+    }),
+    ("an unknown or unowned gun falls back to the service pistol", () =>
+    {
+        Same("service", Weapon.Find("tank").Id);
+        var p = new Profile { Equipped = "magnum" };
+        Same("Service 9", p.Loadout().Weapon.Name);
+    }),
+    ("tuning costs more each level, and more for a dearer gun", () =>
+    {
+        var service = Weapon.Find("service"); var match = Weapon.Find("match");
+        for (var level = 1; level < Weapon.TopLevel; level++) True(service.TuneCost(level) > service.TuneCost(level - 1));
+        True(match.TuneCost(0) > service.TuneCost(0));
     }),
     ("training costs more each level and stops at the top", () =>
     {
@@ -186,6 +238,7 @@ var tests = new List<(string Name, Action Run)>
         var won = a.Reward(true, 3, 0); var lost = b.Reward(false, 1, 0); var hard = c.Reward(true, 3, 2);
         True(won > lost); True(lost > 0); True(hard > won);
         Same(1, a.Wins); Same(0, b.Wins); Same(1, b.Duels); Same(won, a.Credits);
+        Same(hard, new Profile().Reward(true, 3, 9)); Same(won, new Profile().Reward(true, 3, -1));
     }),
     ("a payout never takes credits away", () =>
     {
