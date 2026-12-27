@@ -139,7 +139,8 @@ public sealed class Profile
         if (string.IsNullOrWhiteSpace(text)) return new Profile();
         try
         {
-            var profile = JsonSerializer.Deserialize(text, ProfileJson.Default.Profile) ?? new Profile();
+            // Some editors put a byte order mark in front of the text when the file is saved by hand.
+            var profile = JsonSerializer.Deserialize(text.TrimStart('\uFEFF'), ProfileJson.Default.Profile) ?? new Profile();
             profile.Credits = Math.Max(0, profile.Credits);
             profile.Duels = Math.Max(0, profile.Duels);
             profile.Wins = Math.Clamp(profile.Wins, 0, profile.Duels);
