@@ -63,6 +63,17 @@ var tests = new List<(string Name, Action Run)>
         d.Landed(true);
         Same(Phase.RoundOver, d.Phase);
     }),
+    ("no new shot can be started once the clock has run out", () =>
+    {
+        var d = InTurn();
+        d.Tick(Duel.TurnSeconds - 0.05f);
+        True(d.Fire());
+        d.Tick(0.2f);
+        True(!d.CanFire); True(!d.Fire()); Same(Duel.Magazine - 1, d.Bullets); Same(1, d.InFlight);
+        d.Landed(false);
+        d.Tick(0.01f);
+        Same(Phase.Swap, d.Phase);
+    }),
     ("a late bullet cannot score after the round is over", () =>
     {
         var d = InTurn();

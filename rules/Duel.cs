@@ -40,7 +40,8 @@ public sealed class Duel
 
     public int Score(Side side) => _score[(int)side];
     public static Side Other(Side side) => side == Side.Left ? Side.Right : Side.Left;
-    public bool CanFire => Phase == Phase.Turn && Bullets > 0;
+    /// <summary>The trigger can be pulled: it is the shooter's turn, a bullet is left and the clock has not run out.</summary>
+    public bool CanFire => Phase == Phase.Turn && Bullets > 0 && Clock > 0;
 
     public void StartMatch(Side opener)
     {
