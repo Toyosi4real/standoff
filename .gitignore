@@ -5,3 +5,4 @@ obj/
 *.import.bak
 .DS_Store
 build/
+*.csproj.old
