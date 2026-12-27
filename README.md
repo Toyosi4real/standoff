@@ -48,14 +48,15 @@ To build for Android or iPhone, use Godot's Project, Export menu. That needs God
 
 | | Computer | Phone |
 | --- | --- | --- |
-| Move | W A S D | Left thumb stick |
+| Move | W A S D or the arrow keys | Left thumb stick |
 | Sprint | Shift | Push the stick to its rim |
 | Roll | Space | ROLL |
 | Crouch | C | CROUCH |
-| Crawl | X | CRAWL |
+| Crawl | X or Z | CRAWL |
 | Aim | Mouse | Drag on the right half |
 | Fire | Click | FIRE |
 | Pause | Esc | Pause button, or Back on Android |
+| Start, or play again | Enter | Start the duel, Play again |
 
 ## How it is put together
 
@@ -90,7 +91,7 @@ runs the rules tests. And
 godot --headless --path . -- --sim
 ```
 
-plays a whole match, computer against computer, at eight times speed with nothing drawn, and prints the result. It is a quick way to see that a full match still runs from the first countdown to the last hit.
+plays a whole match, computer against computer, at eight times speed with nothing drawn, and prints the result. It is a quick way to see that a full match still runs from the first countdown to the last hit. Add `--level=0`, `--level=1` or `--level=2` to choose how good the two computer players are, from Rookie to Deadeye; without it they are Marksmen.
 
 ## Limits
 
