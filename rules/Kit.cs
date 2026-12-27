@@ -140,6 +140,8 @@ public sealed class Profile
         {
             var profile = JsonSerializer.Deserialize(text, ProfileJson.Default.Profile) ?? new Profile();
             profile.Credits = Math.Max(0, profile.Credits);
+            profile.Duels = Math.Max(0, profile.Duels);
+            profile.Wins = Math.Clamp(profile.Wins, 0, profile.Duels);
             profile.Guns ??= new();
             profile.Skills ??= new();
             foreach (var gun in profile.Guns.Keys.ToList())

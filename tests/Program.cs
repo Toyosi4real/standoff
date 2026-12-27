@@ -197,6 +197,13 @@ var tests = new List<(string Name, Action Run)>
         Same(40, q.Credits); Same("service", q.Equipped); True(q.Owns("service")); Same(0, q.Level(Skill.Focus));
         Same("Service 9", q.Loadout().Weapon.Name);
     }),
+    ("an edited save cannot claim more wins than duels", () =>
+    {
+        var q = Profile.Load("{\"Wins\":12,\"Duels\":5}");
+        Same(5, q.Wins); Same(5, q.Duels);
+        q = Profile.Load("{\"Wins\":-4,\"Duels\":-9}");
+        Same(0, q.Wins); Same(0, q.Duels);
+    }),
 };
 
 var failed = 0;
