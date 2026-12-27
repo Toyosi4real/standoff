@@ -187,6 +187,14 @@ var tests = new List<(string Name, Action Run)>
         True(won > lost); True(lost > 0); True(hard > won);
         Same(1, a.Wins); Same(0, b.Wins); Same(1, b.Duels); Same(won, a.Credits);
     }),
+    ("a payout never takes credits away", () =>
+    {
+        var p = Profile.Load("{\"Credits\":2147483647,\"Wins\":2147483647,\"Duels\":2147483647}");
+        True(p.Reward(true, 3, 2) > 0);
+        Same(int.MaxValue, p.Credits); Same(int.MaxValue, p.Duels); Same(int.MaxValue, p.Wins);
+        var q = new Profile();
+        Same(80, q.Reward(false, -5, 0)); Same(80, q.Credits);
+    }),
     ("a profile survives being saved and read back", () =>
     {
         var p = new Profile { Credits = 5000 };

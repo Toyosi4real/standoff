@@ -124,9 +124,10 @@ public sealed class Profile
     /// <summary>Pays out for a finished match and returns the amount. Harder opponents pay more, and losing still pays a little.</summary>
     public int Reward(bool won, int roundsWon, int difficulty)
     {
-        var pay = (int)((roundsWon * 120 + (won ? 400 : 80)) * (1 + 0.5f * Math.Clamp(difficulty, 0, 2)));
-        Credits += pay; Duels++;
-        if (won) Wins++;
+        var pay = (int)((Math.Max(0, roundsWon) * 120 + (won ? 400 : 80)) * (1 + 0.5f * Math.Clamp(difficulty, 0, 2)));
+        // A save edited up to the largest number there is must not wrap round to a debt, nor the record to a negative count.
+        Credits = (int)Math.Min((long)Credits + pay, int.MaxValue);
+        if (Duels < int.MaxValue) { Duels++; if (won) Wins++; }
         return pay;
     }
 
