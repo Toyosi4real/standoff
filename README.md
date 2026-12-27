@@ -24,7 +24,7 @@ Two fighters face each other across a container yard. One has a handgun with thr
 
 ## Running it
 
-You need [Godot 4.8, the .NET edition](https://godotengine.org/download) and the .NET SDK 8 or later.
+You need [Godot 4.8, the .NET edition](https://godotengine.org/download) and the .NET SDK 10 or later. The rules tests on their own need only .NET 8.
 
 Open the folder in Godot and press Play. Or, from a terminal:
 
