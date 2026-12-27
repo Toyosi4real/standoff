@@ -71,6 +71,9 @@ To build for Android or iPhone, use Godot's Project, Export menu. That needs God
 | `scripts/Touch.cs` | Phone controls |
 | `scripts/Hud.cs` | Scoreboard, menus and the armoury screen |
 | `scripts/Sfx.cs` | Every sound, generated in code, so there are no audio files |
+| `scripts/Trailer.cs` | The directed sequence behind `--trailer`: scenes, cameras and cuts |
+| `scripts/Promo.cs` | Title graphics for the trailer, drawn in code |
+| `scripts/Score.cs` | The trailer's soundtrack, generated from arithmetic |
 | `shaders/` | Clothing, ground, and the steel, concrete, timber and sacking surfaces |
 
 The fighters arrive unclothed from the model pack. A shader dresses them, using a map of body regions worked out from the skeleton when the game starts.
