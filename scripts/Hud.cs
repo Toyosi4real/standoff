@@ -20,12 +20,21 @@ public partial class Hud : Control
     public float BannerAge = 99;
     public Color BannerColour = Colors.White;
     public event Action? Start, Resume, Leave, Quit, Changed;
+    /// <summary>Raised when a setting was changed and should be kept.</summary>
+    public event Action? Kept;
+    /// <summary>What to draw over a replay, or null when none is showing.</summary>
+    public ReplayCard? Replay;
+
+    /// <param name="Shown">How far the verdict has faded in, from 0 to 1.</param>
+    /// <param name="Mark">Where on the screen the gap between bullet and body is, if it is in view.</param>
+    /// <param name="Part">How much of the replay has played, from 0 to 1.</param>
+    public sealed record ReplayCard(string Headline, string Detail, bool Struck, float Shown, Vector2? Mark, string MarkText, float Part);
 
     private Font _bold = null!, _medium = null!;
     private VBoxContainer _menu = null!, _pause = null!, _over = null!;
     private Control _armoury = null!;
     private VBoxContainer _guns = null!, _skills = null!;
-    private readonly Button[] _levels = new Button[3], _picks = new Button[2];
+    private readonly Button[] _levels = new Button[3], _picks = new Button[2], _replays = new Button[2];
     private float _time;
 
     private static readonly Color Ink = new(0.96f, 0.95f, 0.92f), Dim = new(0.96f, 0.95f, 0.92f, 0.62f), Panel = new(0.07f, 0.075f, 0.07f, 0.78f), Line = new(1, 1, 1, 0.14f);
@@ -50,10 +59,15 @@ public partial class Hud : Control
         _menu.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
         _menu.AddChild(Main("Start the duel", () => Start?.Invoke()));
         _menu.AddChild(Plain("Armoury and training", () => { Screen = Screen.Armoury; Refresh(); }));
-        if (!OS.HasFeature("mobile")) _menu.AddChild(Plain("Quit", () => Quit?.Invoke()));
+        // The one setting shares a row with Quit, so the menu stays as tall as it was.
+        var last = Row();
+        last.AddChild(_replays[0] = Plain("", NextReplays));
+        if (!OS.HasFeature("mobile")) last.AddChild(Plain("Quit", () => Quit?.Invoke()));
+        _menu.AddChild(last);
 
         _pause = Column(0.5f, 200);
         _pause.AddChild(Main("Resume", () => Resume?.Invoke()));
+        _pause.AddChild(_replays[1] = Plain("", NextReplays));
         _pause.AddChild(Plain("Leave the match", () => Leave?.Invoke()));
 
         _over = Column(0.62f, 200);
@@ -197,6 +211,13 @@ public partial class Hud : Control
         _skills.AddChild(Write("Credits come from duels: more for a win, more against a harder opponent. Nothing here costs real money.", 13, Dim));
     }
 
+    private void NextReplays()
+    {
+        Profile.NextReplays();
+        Kept?.Invoke();
+        Refresh();
+    }
+
     private void Do(bool changed)
     {
         if (changed) Changed?.Invoke();
@@ -207,6 +228,7 @@ public partial class Hud : Control
     {
         for (var i = 0; i < 3; i++) Paint(_levels[i], i == Level ? new Color(Arena.Accent, 0.22f) : new Color(0, 0, 0, 0.45f), i == Level ? Arena.Accent : Ink, i == Level ? Arena.Accent : new Color(1, 1, 1, 0.22f));
         for (var i = 0; i < 2; i++) Paint(_picks[i], i == Pick ? new Color(Arena.Accent, 0.22f) : new Color(0, 0, 0, 0.45f), i == Pick ? Arena.Accent : Ink, i == Pick ? Arena.Accent : new Color(1, 1, 1, 0.22f));
+        foreach (var button in _replays) button.Text = Profile.ReplaysLabel;
         _menu.Visible = Screen == Screen.Menu; _pause.Visible = Screen == Screen.Paused; _over.Visible = Screen == Screen.Over; _armoury.Visible = Screen == Screen.Armoury;
         if (Screen == Screen.Armoury) Stock();
     }
@@ -252,6 +274,7 @@ public partial class Hud : Control
                 return;
         }
         if (Duel == null || Player == null || Foe == null) return;
+        if (Replay != null) { Rerun(Replay, size); return; }
 
         // A warning at the edges when the other laser is on you, stronger while the trigger is being squeezed.
         if (Locked)
@@ -326,6 +349,42 @@ public partial class Hud : Control
             Text(_bold, Banner, new Vector2(mid, y), 88, new Color(BannerColour, alpha), spacing: 8);
             if (Sub != "") Text(_medium, Sub, new Vector2(mid, y + 40), 21, new Color(Ink, alpha * 0.9f));
         }
+    }
+
+    /// <summary>The replay's own screen: dark bands above and below, the verdict, and the distance written beside the gap itself.</summary>
+    private void Rerun(ReplayCard card, Vector2 size)
+    {
+        var mid = size.X / 2;
+        // Everything is sized to the narrower of the screen's two measures, so it fits a tall window as well as a wide one.
+        var scale = Mathf.Clamp(Mathf.Min(size.X / 1100, size.Y / 700), 0.45f, 1.2f);
+        var band = size.Y * 0.085f;
+        DrawRect(new Rect2(0, 0, size.X, band), new Color(0, 0, 0, 0.92f));
+        DrawRect(new Rect2(0, size.Y - band, size.X, band), new Color(0, 0, 0, 0.92f));
+        DrawRect(new Rect2(0, size.Y - band, size.X * Mathf.Clamp(card.Part, 0, 1), 2), new Color(Arena.Accent, 0.9f));
+        var edge = 40 * scale + 6;
+        DrawCircle(new Vector2(edge + 6 * scale, band / 2), 6 * scale, new Color(Arena.Theirs, 0.6f + 0.4f * Mathf.Sin(_time * 5)));
+        Text(_bold, "REPLAY", new Vector2(edge + 22 * scale, band / 2 + 7 * scale), (int)(20 * scale), Ink, HorizontalAlignment.Left, 4);
+        Text(_medium, Touching ? "Tap to skip" : "Any key or click to skip", new Vector2(size.X - edge, size.Y - band / 2 + 5 * scale), (int)(15 * scale), Dim, HorizontalAlignment.Right);
+        if (card.Shown <= 0) return;
+
+        var tint = card.Struck ? Arena.Theirs : Arena.Accent;
+        if (card.Mark is { } mark && card.MarkText != "")
+        {
+            // A leader from the gap up to its measurement, kept on the screen.
+            var at = new Vector2(Mathf.Clamp(mark.X + 70 * scale, 90 * scale, size.X - 90 * scale), Mathf.Clamp(mark.Y - 80 * scale, band + 40 * scale, size.Y - band - 20 * scale));
+            DrawLine(mark, at + new Vector2(0, 8 * scale), new Color(Ink, 0.8f * card.Shown), 1.5f, true);
+            DrawCircle(mark, 3.5f * scale, new Color(Ink, card.Shown));
+            Text(_bold, card.MarkText, at + new Vector2(1, 1), (int)(26 * scale), new Color(0, 0, 0, 0.6f * card.Shown));
+            Text(_bold, card.MarkText, at, (int)(26 * scale), new Color(Ink, card.Shown));
+        }
+        var y = size.Y - band - 78 * scale + (1 - card.Shown) * 14;
+        var big = (int)(64 * scale);
+        // A long headline on a narrow screen is brought down to fit.
+        var wide = new FontVariation { BaseFont = _bold, SpacingGlyph = 5 }.GetStringSize(card.Headline, HorizontalAlignment.Left, -1, big).X;
+        if (wide > size.X - 2 * edge) big = (int)(big * (size.X - 2 * edge) / wide);
+        Text(_bold, card.Headline, new Vector2(mid + 2, y + 3), big, new Color(0, 0, 0, 0.55f * card.Shown), spacing: 5);
+        Text(_bold, card.Headline, new Vector2(mid, y), big, new Color(tint, card.Shown), spacing: 5);
+        Text(_medium, card.Detail, new Vector2(mid, y + 36 * scale), (int)(21 * scale), new Color(Ink, 0.9f * card.Shown));
     }
 
     private void Purse(Vector2 size)

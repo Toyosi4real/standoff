@@ -17,6 +17,8 @@ public partial class Game : Node3D
         public Vector3 At, Direction;
         public float Flown, Speed;
         public Side From;
+        /// <summary>The number the recording knows this bullet by.</summary>
+        public int Id;
         public MeshInstance3D Tracer = null!;
     }
 
@@ -25,7 +27,7 @@ public partial class Game : Node3D
         public MeshInstance3D Beam = null!, Dot = null!;
         public OmniLight3D Light = null!;
         public StandardMaterial3D Material = null!;
-        public Vector3 From, Direction, End;
+        public Vector3 From, Direction, End, Lens;
         public bool On;
     }
 
@@ -76,6 +78,8 @@ public partial class Game : Node3D
         _touch.Crawl += () => { _prone = !_prone; _crouch = false; };
         _touch.Pause += () => Pause(true);
         _touch.Aim += drag => Turn(drag * TouchSpeed);
+        _touch.Tap += () => _show?.Timeline.Skip();
+        _hud.Kept += Save;
         _hud.Changed += () => { Save(); if (_hud.Screen is Screen.Menu or Screen.Armoury) Cast(_hud.Pick); };
         _touching = DisplayServer.IsTouchscreenAvailable();
         _hud.Start += Begin;
@@ -171,7 +175,7 @@ public partial class Game : Node3D
     /// <summary>Turns the player's aim by an amount in radians: x to the right, y downwards.</summary>
     private void Turn(Vector2 by)
     {
-        if (_hud.Screen != Screen.Play || _bots[0] != null || _duel.Phase != Phase.Turn || _duel.Shooter != Side.Left) return;
+        if (_hud.Screen != Screen.Play || _show != null || _bots[0] != null || _duel.Phase != Phase.Turn || _duel.Shooter != Side.Left) return;
         var player = Of(Side.Left);
         player.Aim = new Vector2(
             Mathf.Clamp(player.Aim.X - by.X, Mathf.Pi / 2 - 1.05f, Mathf.Pi / 2 + 1.05f),
@@ -191,6 +195,9 @@ public partial class Game : Node3D
     {
         Engine.TimeScale = _simulated ? 8 : 1; _slow = 0;
         GetTree().Paused = false;
+        Wipe();
+        // Four seconds of ticks: enough for the aim, the longest flight and the moment after.
+        _recorder = new Recorder(Engine.PhysicsTicksPerSecond * 4);
         foreach (var bullet in _bullets) bullet.Tracer.QueueFree();
         _bullets.Clear();
         Cast(_hud.Pick);
@@ -207,6 +214,7 @@ public partial class Game : Node3D
     private void ToMenu()
     {
         _duel.Stop();
+        Wipe();
         GetTree().Paused = false; Engine.TimeScale = 1;
         Input.MouseMode = Input.MouseModeEnum.Visible;
         _arena.Restore();
@@ -231,6 +239,8 @@ public partial class Game : Node3D
         {
             case Phase.Intro:
                 _arena.Restore();
+                // Each round is recorded from its own beginning.
+                _recorder.Clear(); _tape = 0; _decider = 0;
                 for (var i = 0; i < 2; i++) { _fighters[i]!.Reset(Home((Side)i), i == 0 ? Vector3.Right : Vector3.Left); _charge[i] = 0; }
                 _crouch = _prone = false;
                 _hud.Say($"ROUND {_duel.Round}", mine ? "You shoot first" : $"{Of(Side.Right).FighterName} shoots first", Colors.White);
@@ -247,12 +257,15 @@ public partial class Game : Node3D
             case Phase.Swap:
                 Of(Side.Left).SetAiming(false); Of(Side.Right).SetAiming(false);
                 _hud.Say(mine ? "MISSED" : "SURVIVED", mine ? "Now it is their turn" : "Now it is your turn", Colors.White);
+                Decide();
                 break;
             case Phase.RoundOver:
                 Of(Side.Left).SetAiming(false); Of(Side.Right).SetAiming(false);
                 var won = _duel.RoundWinner == Side.Left;
                 _hud.Say(won ? "HIT" : "YOU'RE DOWN", $"{_duel.Score(Side.Left)} to {_duel.Score(Side.Right)}", won ? Arena.Accent : Arena.Theirs);
-                if (!_simulated) { Engine.TimeScale = 0.25f; _slow = _trailer ? 1.6f : 1.1f; }
+                Decide();
+                // The fall is slowed as it happens, unless a replay is about to show it slowed instead.
+                if (!_simulated && _decider == 0) { Engine.TimeScale = 0.25f; _slow = _trailer ? 1.6f : 1.1f; }
                 break;
             case Phase.MatchOver:
                 if (_simulated)
@@ -279,6 +292,20 @@ public partial class Game : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (_show != null && _hud.Screen == Screen.Play)
+        {
+            // Anything pressed during a replay skips it, and is not also taken as an order. Esc still pauses.
+            var escape = @event is InputEventKey { PhysicalKeycode: Key.Escape };
+            if (!escape)
+            {
+                if (@event is InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true } or InputEventScreenTouch { Pressed: true })
+                {
+                    _show.Timeline.Skip();
+                    GetViewport().SetInputAsHandled();
+                }
+                return;
+            }
+        }
         if (@event is InputEventKey { Pressed: true, Echo: false } key)
         {
             switch (key.PhysicalKeycode)
@@ -331,8 +358,10 @@ public partial class Game : Node3D
         var dt = (float)delta;
         _time += dt;
         if (_trailer && _stage != "") { Staged(dt); return; }
-        if (_hud.Screen is Screen.Play or Screen.Over)
+        // While a replay is showing, the duel waits exactly where it was.
+        if (_show == null && _hud.Screen is Screen.Play or Screen.Over)
         {
+            _tape += dt;
             _duel.Tick(dt);
             Trace();
             for (var i = 0; i < 2; i++)
@@ -343,9 +372,10 @@ public partial class Game : Node3D
                 Obey(side, me, orders, dt);
             }
             Fly(dt);
+            Tape(dt);
             if (_simulated && _time > 900) { GD.PrintErr("The match did not finish."); GetTree().Quit(1); }
         }
-        else
+        else if (_show == null)
         {
             if (_pose != "") Pose();
             foreach (var fighter in _fighters) fighter?.Drive(_pose is "crawl" or "run" ? Vector3.Right : Vector3.Zero, _pose == "run", delta);
@@ -381,7 +411,7 @@ public partial class Game : Node3D
             if (_charge[i] > 0)
             {
                 _charge[i] -= dt;
-                if (_charge[i] <= 0) Shoot(side, me);
+                if (_charge[i] <= 0) Shoot(side, me, dt);
             }
         }
         else
@@ -392,13 +422,15 @@ public partial class Game : Node3D
         me.Drive(_duel.Phase == Phase.Turn ? orders.Wish : Vector3.Zero, orders.Sprint, dt);
     }
 
-    private void Shoot(Side side, Fighter me)
+    private void Shoot(Side side, Fighter me, float dt)
     {
         var laser = _lasers[(int)side];
         var steel = new StandardMaterial3D { AlbedoColor = Colors.Black, EmissionEnabled = true, Emission = new Color(1f, 0.92f, 0.7f), EmissionEnergyMultiplier = 9 };
         var tracer = new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.018f, Height = 1.4f, Material = steel } };
         _world.AddChild(tracer);
-        _bullets.Add(new Bullet { At = laser.From, Direction = laser.Direction, From = side, Tracer = tracer, Speed = me.Kit.Velocity });
+        // The bullet is at the muzzle as this tick begins, and is moved for the first time before the tick ends.
+        var id = _recorder.Fire(side, _tape - dt, laser.From.ToRules(), laser.Direction.ToRules(), me.Kit.Velocity);
+        _bullets.Add(new Bullet { At = laser.From, Direction = laser.Direction, From = side, Tracer = tracer, Speed = me.Kit.Velocity, Id = id });
         me.Fired();
         _sfx.Play("shot", side == Side.Left ? -3 : 0, (float)GD.RandRange(0.94, 1.06));
         _shake = side == Side.Left ? 0.05f : 0.02f;
@@ -441,6 +473,7 @@ public partial class Game : Node3D
                         _sfx.Play("hit", -2, 1.5f);
                         _shake = 0.08f;
                         if (victim == Of(Side.Left)) _hud.Say("PLATE BROKEN", victim.Plates > 0 ? $"{victim.Plates} left" : "Nothing left to stop the next one", Arena.Accent);
+                        _recorder.Land(bullet.Id, at.ToRules(), (-bullet.Direction).ToRules(), Outcome.Plate);
                         _duel.Landed(false);
                     }
                     else
@@ -449,6 +482,7 @@ public partial class Game : Node3D
                         Sparks(at, -bullet.Direction, new Color(0.5f, 0.05f, 0.04f), 30);
                         _sfx.Play("hit", 2);
                         _shake = 0.14f;
+                        _recorder.Land(bullet.Id, at.ToRules(), (-bullet.Direction).ToRules(), Outcome.Hit);
                         _duel.Landed(true);
                     }
                 }
@@ -457,10 +491,11 @@ public partial class Game : Node3D
                     if (what is Cover cover) { if (cover.Take(bullet.Direction)) _sfx.Play("break", 0); else _sfx.Play("hit", -8, 1.6f); }
                     else _sfx.Play("tick", -4, 0.6f);
                     Sparks(at, struck["normal"].AsVector3(), new Color(1f, 0.8f, 0.45f), 18);
+                    _recorder.Land(bullet.Id, at.ToRules(), struck["normal"].AsVector3().ToRules(), what is Cover ? Outcome.Cover : Outcome.Yard, what is Cover hid ? _arena.Covers.IndexOf(hid) : -1);
                     _duel.Landed(false);
                 }
             }
-            else if (bullet.Flown > 70) { over = true; _duel.Landed(false); }
+            else if (bullet.Flown > 70) { over = true; _recorder.Land(bullet.Id, next.ToRules(), default, Outcome.Gone); _duel.Landed(false); }
 
             if (over) { bullet.Tracer.QueueFree(); _bullets.RemoveAt(i); continue; }
             bullet.At = next;
@@ -468,17 +503,17 @@ public partial class Game : Node3D
         }
     }
 
-    private void Sparks(Vector3 at, Vector3 normal, Color colour, int amount)
+    private void Sparks(Vector3 at, Vector3 normal, Color colour, int amount, float pace = 1)
     {
         var material = new StandardMaterial3D { AlbedoColor = Colors.Black, EmissionEnabled = true, Emission = colour, EmissionEnergyMultiplier = 6 };
         var sparks = new CpuParticles3D
         {
             Amount = amount, Lifetime = 0.5f, OneShot = true, Explosiveness = 0.95f, Direction = normal, Spread = 55,
             InitialVelocityMin = 2, InitialVelocityMax = 8, Gravity = new Vector3(0, -12, 0), ScaleAmountMin = 0.4f, ScaleAmountMax = 1,
-            Mesh = new BoxMesh { Size = new Vector3(0.03f, 0.03f, 0.03f), Material = material }, Position = at, Emitting = true,
+            Mesh = new BoxMesh { Size = new Vector3(0.03f, 0.03f, 0.03f), Material = material }, Position = at, Emitting = true, SpeedScale = pace,
         };
         _world.AddChild(sparks);
-        GetTree().CreateTimer(1.2).Timeout += sparks.QueueFree;
+        GetTree().CreateTimer(1.2 / pace).Timeout += sparks.QueueFree;
     }
 
     /// <summary>Works out where each laser goes. The beam is the truth: a bullet follows exactly this line.</summary>
@@ -500,22 +535,25 @@ public partial class Game : Node3D
             var target = found.Count > 0 ? found["position"].AsVector3() : far;
             laser.From = me.Muzzle.GlobalPosition;
             laser.Direction = (target - laser.From).Normalized();
-            var lens = me.Lens.GlobalPosition;
+            var lens = laser.Lens = me.Lens.GlobalPosition;
             var line = PhysicsRayQueryParameters3D.Create(laser.From, laser.From + laser.Direction * 80, ShotMask);
             line.CollideWithAreas = true; line.Exclude = exclude;
             var end = space.IntersectRay(line);
             laser.End = end.Count > 0 ? end["position"].AsVector3() : laser.From + laser.Direction * 80;
 
-            var charging = _charge[i] > 0;
-            var length = laser.From.DistanceTo(laser.End);
-            // The beam is drawn from the sight under the barrel to the very spot the bullet will strike.
-            var beam = laser.End - lens;
-            Lay(laser.Beam, lens + beam / 2, beam.Normalized(), beam.Length(), charging ? 1.8f : 1);
-            laser.Material.EmissionEnergyMultiplier = charging ? 9 : 3.5f;
-            laser.Dot.GlobalPosition = laser.End - laser.Direction * 0.02f;
-            laser.Light.GlobalPosition = laser.End - laser.Direction * 0.15f;
-            laser.Light.LightEnergy = charging ? 1.6f : 0.8f;
+            Shine(laser, lens, laser.End, laser.Direction, _charge[i] > 0);
         }
+    }
+
+    /// <summary>Draws one laser: from the sight under the barrel to the very spot the bullet will strike, brighter while the trigger is squeezed.</summary>
+    private static void Shine(Laser laser, Vector3 lens, Vector3 end, Vector3 direction, bool charging)
+    {
+        var beam = end - lens;
+        Lay(laser.Beam, lens + beam / 2, beam.Normalized(), beam.Length(), charging ? 1.8f : 1);
+        laser.Material.EmissionEnergyMultiplier = charging ? 9 : 3.5f;
+        laser.Dot.GlobalPosition = end - direction * 0.02f;
+        laser.Light.GlobalPosition = end - direction * 0.15f;
+        laser.Light.LightEnergy = charging ? 1.6f : 0.8f;
     }
 
     /// <summary>Lays a mesh whose long axis is Y along a direction.</summary>
@@ -573,7 +611,8 @@ public partial class Game : Node3D
             _slow -= real;
             if (_slow <= 0) Engine.TimeScale = 1;
         }
-        if (_trailer) Direct(real); else Film(real);
+        if (_show != null) { if (!GetTree().Paused) Screening(real); }
+        else if (_trailer) Direct(real); else Film(real);
         if (_shots != "") Snap(real);
     }
 

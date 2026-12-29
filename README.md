@@ -20,6 +20,7 @@ Two fighters face each other across a container yard. One has a handgun with thr
 - **Four handguns.** A duty pistol, a compact, a revolver and a competition pistol, modelled part by part, each with a laser sight on the rail. They differ in bullet speed, trigger time and how much they drift in the hand, and each can be tuned three times.
 - **Training and armour.** Strength, stamina and focus each have five levels. Body armour gives up to three plates a match, and each plate stops one bullet. Credits come from playing; nothing costs real money. The purchase rules live in one small class, so a shop could be added later without touching the game.
 - **Phone controls.** A thumb stick that appears where the thumb lands, drag-to-aim on the right half of the screen, and large buttons for fire, roll, crouch and crawl, kept clear of notches and rounded corners. Every finger is tracked on its own and each touch is acted on as it arrives. A computer gets keyboard and mouse.
+- **The deciding shot, again.** When a bullet ends a turn or a round, the last moments are shown once more in slow motion from a camera at the side that travels with the bullet from the muzzle to where it stopped. A caption says what happened in real measurements: where it struck, or by how many centimetres it missed and which part of the body it passed. The replay is played back from a recording of what happened, tick by tick, not from a second run of the duel, so it shows exactly the shot that was fired. The camera is kept out of the containers, the cover and the fighters. Any key, click or tap skips it, and a button on the main menu and the pause menu sets replays to all shots, hits only, or off.
 - **Progress is kept** between sessions, and a damaged or edited save file cannot produce impossible kit.
 
 ## Running it
@@ -69,6 +70,8 @@ To build for Android or iPhone, use Godot's Project, Export menu. That needs God
 | `scripts/Bot.cs` | The computer opponent |
 | `scripts/Armoury.cs` | The handguns, built from parts |
 | `scripts/Arena.cs` | The yard, the light and the breakable cover |
+| `rules/Replay.cs` | The recording of a duel, how close a shot came, and the replay's timeline and camera path |
+| `scripts/Replay.cs` | Showing a recorded shot again in the yard |
 | `scripts/Touch.cs` | Phone controls |
 | `scripts/Hud.cs` | Scoreboard, menus and the armoury screen |
 | `scripts/Sfx.cs` | Every sound, generated in code, so there are no audio files |
@@ -96,6 +99,7 @@ plays a whole match, computer against computer, at eight times speed with nothin
 ## Limits
 
 - It has been run on a Mac. The phone layout and touch handling were tried there with the mouse standing in for a finger, not yet on an Android phone or an iPhone.
+- The replay has been checked by tests of its recording, measurements, timeline and camera path, and by whole matches run with nothing drawn; how it looks on screen has had less time than the rest.
 - One yard, two fighters, one opponent at a time, no online play.
 - The free animation pack has no crawl, so crawling uses its swimming motion laid along the ground.
 

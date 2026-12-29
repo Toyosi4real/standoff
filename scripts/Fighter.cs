@@ -43,7 +43,7 @@ public partial class Fighter : CharacterBody3D
     public Marker3D Muzzle => _gun.Muzzle;
     public Marker3D Lens => _gun.Lens;
     private string _playing = "";
-    private float _roll, _flash, _lock, _stagger;
+    private float _roll, _flash, _lock, _stagger, _speed = 1;
     private Vector3 _rollDir;
 
     private static readonly HashSet<string> Bare = new() { "Head", "neck_01" };
@@ -288,9 +288,59 @@ public partial class Fighter : CharacterBody3D
     private void Show(string name, float blend, float speed = 1, bool restart = false)
     {
         if (_playing == name && !restart) return;
-        _playing = name;
+        _playing = name; _speed = speed;
         _anim.Play(name, blend, speed);
         if (restart) _anim.Seek(0, true);
+    }
+
+    /// <summary>How the body is held, as the rules name it.</summary>
+    public Posture Posture => Down ? Posture.Down : Rolling ? Posture.Roll : Stance switch { Stance.Crouch => Posture.Crouch, Stance.Prone => Posture.Prone, _ => Posture.Stand };
+
+    /// <summary>This tick, for the recording: where the body is, how it stands and which moment of which animation shows.</summary>
+    public BodyFrame Capture() => new()
+    {
+        Position = GlobalPosition.ToRules(), Yaw = _pivot.Rotation.Y, BoxYaw = _hurt.Rotation.Y, Lift = _pivot.Position.Y,
+        Posture = Posture, Aiming = Aiming, Plates = Plates, Flash = _flash, Motion = _playing,
+        MotionTime = (float)(_anim.IsPlaying() ? _anim.CurrentAnimationPosition : _anim.GetAnimation(_playing).Length),
+    };
+
+    /// <summary>
+    /// Hands the body over to a replay, or takes it back. While a replay has it the animation moves only as the recording
+    /// says, and nothing about the fighter's real state changes, so play picks up exactly where it stopped.
+    /// </summary>
+    public void Rewind(bool on)
+    {
+        PhysicsInterpolationMode = on ? PhysicsInterpolationModeEnum.Off : PhysicsInterpolationModeEnum.Inherit;
+        _anim.CallbackModeProcess = on ? AnimationMixer.AnimationCallbackModeProcess.Manual : AnimationMixer.AnimationCallbackModeProcess.Idle;
+        if (on) return;
+        // Back at its own pace, from the moment the last recorded tick left it.
+        var playing = _anim.IsPlaying(); var at = playing ? _anim.CurrentAnimationPosition : 0;
+        _anim.Play(_playing, 0, _speed);
+        _anim.Seek(playing ? at : _anim.GetAnimation(_playing).Length, true);
+        ResetPhysicsInterpolation();
+    }
+
+    /// <summary>Puts the body as a recorded tick had it. <paramref name="cut"/> jumps there; otherwise the animation runs on to it.</summary>
+    public void Pose(in BodyFrame frame, bool cut)
+    {
+        GlobalPosition = frame.Position.ToGodot();
+        _pivot.Position = new Vector3(0, frame.Lift, 0);
+        _pivot.Rotation = new Vector3(0, frame.Yaw, 0);
+        _suit.SetShaderParameter("flash", frame.Flash);
+        _suit.SetShaderParameter("plates", frame.Plates > 0 ? 1f : 0f);
+        var motion = _anim.GetAnimation(frame.Motion);
+        var length = (float)motion.Length;
+        var time = Mathf.Min(frame.MotionTime, length);
+        if (cut || _anim.AssignedAnimation != frame.Motion)
+        {
+            _anim.Play(frame.Motion, cut ? 0 : 0.12, 1);
+            if (cut) { _anim.Seek(time, true); return; }
+        }
+        var now = _anim.IsPlaying() ? (float)_anim.CurrentAnimationPosition : length;
+        var ahead = time - now;
+        if (motion.LoopMode != Animation.LoopModeEnum.None && ahead < -length / 2) ahead += length;
+        if (ahead > 0 && _anim.IsPlaying()) _anim.Advance(ahead);
+        else if (ahead < -0.02f) { _anim.Play(frame.Motion, 0, 1); _anim.Seek(time, true); }
     }
 
     /// <summary>Where the eyes are, for cameras and for the computer's line of sight.</summary>

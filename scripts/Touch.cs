@@ -18,6 +18,12 @@ public partial class Touch : Control
     public bool Crouched, Prone;
     public float RollReady = 1;
     public event Action? Fire, Roll, Crouch, Crawl, Pause;
+    /// <summary>
+    /// Set while a replay is showing. The buttons are put away and a new touch anywhere is a <see cref="Tap"/>, but fingers
+    /// already down are still followed, so a thumb resting on the stick through the replay still steers when it ends.
+    /// </summary>
+    public bool Watching;
+    public event Action? Tap;
     /// <summary>Raised with how far a finger dragged across the aiming side, in screen units.</summary>
     public event Action<Vector2>? Aim;
 
@@ -75,7 +81,7 @@ public partial class Touch : Control
         if (@event is InputEventScreenTouch raw)
         {
             var touch = (InputEventScreenTouch)MakeInputLocal(raw);
-            if (touch.Pressed) Down(touch.Index, touch.Position); else Up(touch.Index);
+            if (!touch.Pressed) Up(touch.Index); else if (Watching) Tap?.Invoke(); else Down(touch.Index, touch.Position);
             GetViewport().SetInputAsHandled();
         }
         else if (@event is InputEventScreenDrag rawDrag)
@@ -143,6 +149,7 @@ public partial class Touch : Control
 
     public override void _Draw()
     {
+        if (Watching) return;
         var ink = new Color(1, 1, 1, 0.85f);
         foreach (var pad in Pads())
         {

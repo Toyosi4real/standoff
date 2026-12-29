@@ -68,6 +68,15 @@ public sealed class Profile
     public Dictionary<string, int> Skills { get; set; } = new();
     public int Wins { get; set; }
     public int Duels { get; set; }
+    /// <summary>Which deciding shots are shown again: none, only the hits that win a round, or the last miss of a turn as well.</summary>
+    public int Replays { get; set; } = ReplaysAll;
+    public const int ReplaysOff = 0, ReplaysHits = 1, ReplaysAll = 2;
+
+    /// <summary>Whether a shot that ended this way gets a replay.</summary>
+    public bool Shows(Outcome outcome) => Replays == ReplaysAll || (Replays == ReplaysHits && outcome == Outcome.Hit);
+    public string ReplaysLabel => Replays switch { ReplaysOff => "Replays: off", ReplaysHits => "Replays: hits", _ => "Replays: all" };
+    /// <summary>Moves the setting on to its next choice.</summary>
+    public void NextReplays() => Replays = Replays <= ReplaysOff ? ReplaysAll : Replays - 1;
 
     public int Level(Skill skill) => Skills.GetValueOrDefault(skill.ToString());
     public static int Top(Skill skill) => skill == Skill.Armour ? ArmourTop : SkillTop;
@@ -144,6 +153,7 @@ public sealed class Profile
             profile.Credits = Math.Max(0, profile.Credits);
             profile.Duels = Math.Max(0, profile.Duels);
             profile.Wins = Math.Clamp(profile.Wins, 0, profile.Duels);
+            profile.Replays = Math.Clamp(profile.Replays, ReplaysOff, ReplaysAll);
             profile.Guns ??= new();
             profile.Skills ??= new();
             foreach (var gun in profile.Guns.Keys.ToList())

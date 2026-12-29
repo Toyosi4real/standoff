@@ -15,8 +15,15 @@ public partial class Cover : StaticBody3D
     public Side Side;
     public CoverKind Kind;
     public Stance Shelter = Stance.Stand;
+    public const string Debris = "debris";
     public bool Broken { get; private set; }
     private int _left;
+    private ulong _burst;
+    private Vector3 _blow;
+    /// <summary>How many more bullets it can take.</summary>
+    public int Left => _left;
+    /// <summary>The space it fills, as the rules measure space.</summary>
+    public Box Bounds => new((GlobalPosition + new Vector3(0, Size.Y / 2, 0)).ToRules(), (Size / 2).ToRules());
     private Node3D _look = null!;
     private CollisionShape3D _shape = null!;
     private ShaderMaterial _material = null!;
@@ -86,17 +93,32 @@ public partial class Cover : StaticBody3D
         }
         Broken = true; _look.Visible = false;
         _shape.SetDeferred(CollisionShape3D.PropertyName.Disabled, true);
+        // Remembered, so a replay can break it the same way.
+        _burst = GD.Randi(); _blow = direction;
         Shatter(direction);
         return true;
     }
 
+    /// <summary>
+    /// Shows the cover as it was when it could take <paramref name="left"/> more bullets, without changing what it can
+    /// really take. With <paramref name="breaking"/>, cover that goes from standing to gone flies apart as it did.
+    /// </summary>
+    public void Display(int left, bool breaking)
+    {
+        var standing = left > 0;
+        if (breaking && !standing && _look.Visible && Broken) Shatter(_blow);
+        _look.Visible = standing;
+        _material.SetShaderParameter("damage", standing && left < Strength ? 1f : 0f);
+    }
+
     private void Shatter(Vector3 direction)
     {
-        var random = new RandomNumberGenerator();
+        var random = new RandomNumberGenerator { Seed = _burst };
         for (var i = 0; i < 14; i++)
         {
             var size = new Vector3(random.RandfRange(0.12f, 0.34f), random.RandfRange(0.1f, 0.3f), random.RandfRange(0.12f, 0.34f));
             var piece = new RigidBody3D { CollisionLayer = 0, CollisionMask = Fighter.WorldLayer, Mass = 2 };
+            piece.AddToGroup(Debris);
             piece.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size, Material = _material } });
             piece.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
             GetParent().AddChild(piece);
@@ -116,6 +138,8 @@ public partial class Arena : Node3D
 {
     public const float HalfLength = 12, HalfWidth = 7, NoMansLand = 3;
     public readonly List<Cover> Covers = new();
+    /// <summary>Everything that never moves and a camera must not sit inside, as the rules measure space.</summary>
+    public readonly List<Box> Solids = new();
     /// <summary>The player's colour, the opponent's colour, and the accent used for calls to action.</summary>
     public static readonly Color Mine = new(0.45f, 0.86f, 0.42f), Theirs = new(0.93f, 0.3f, 0.24f), Accent = new(0.97f, 0.75f, 0.26f);
 
@@ -204,6 +228,7 @@ public partial class Arena : Node3D
             Solid(new CylinderMesh { TopRadius = 0.29f, BottomRadius = 0.29f, Height = 0.88f, Material = drum }, at + new Vector3(0, 0.44f, 0), new Vector3(0.58f, 0.88f, 0.58f));
         var rubber = new StandardMaterial3D { AlbedoColor = new Color(0.035f, 0.035f, 0.035f), Roughness = 0.95f };
         for (var i = 0; i < 4; i++) AddChild(new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 0.2f, OuterRadius = 0.36f, Material = rubber }, Position = new Vector3(-11.2f, 0.11f + i * 0.21f, 6.3f) });
+        Solids.Add(new Box(new System.Numerics.Vector3(-11.2f, 0.48f, 6.3f), new System.Numerics.Vector3(0.36f, 0.48f, 0.36f)));
 
         void Fence(Vector3 at, Vector3 size)
         {
@@ -219,6 +244,7 @@ public partial class Arena : Node3D
         body.AddChild(new MeshInstance3D { Mesh = mesh });
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
         AddChild(body);
+        Solids.Add(new Box(at.ToRules(), (size / 2).ToRules()));
     }
 
     /// <summary>A forty-foot shipping container: ribbed walls, corner posts, and door bars on one end.</summary>
@@ -229,6 +255,7 @@ public partial class Arena : Node3D
         var frame = new StandardMaterial3D { AlbedoColor = colour.Darkened(0.35f), Metallic = 0.5f, Roughness = 0.6f };
         Node3D root = solid ? new StaticBody3D { CollisionLayer = Fighter.WorldLayer } : new Node3D();
         root.Position = at + new Vector3(0, size.Y / 2, 0); root.RotationDegrees = new Vector3(0, turn, 0);
+        Solids.Add(new Box(root.Position.ToRules(), (size / 2).ToRules(), Mathf.DegToRad(turn)));
         root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size, Material = steel } });
         if (solid) root.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
         foreach (var x in new[] { -1f, 1f })

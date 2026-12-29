@@ -295,8 +295,9 @@ public sealed class Clip
     }
 
     /// <summary>
-    /// Measures the shot against the body as it was at each tick. The game tests each tick's stretch of the bullet's path
-    /// against the hit box as it stood at that tick, so the same pairs are measured here and the least distance kept.
+    /// Measures the shot against the body tick by tick. The game tests each tick's stretch of the bullet's path against the
+    /// hit box where the tick before left it, since a body's move reaches the physics a tick after it is made. The same
+    /// pairs are measured here, so a shot the game called a miss is never measured as touching, and the least distance is kept.
     /// </summary>
     private Verdict Judge()
     {
@@ -313,7 +314,7 @@ public sealed class Clip
         {
             var from = MathF.Max(Frames[i - 1].Time, shot.Time); var to = MathF.Min(Frames[i].Time, shot.EndTime);
             if (to <= from) continue;
-            var body = Frames[i].Body(target);
+            var body = Frames[i - 1].Body(target);
             var a = shot.At(from); var b = shot.At(to);
             var gap = Ballistics.Gap(a, b, body.Box, out var along, out var onBody);
             if (gap < best.Gap) best = new Verdict(shot.Outcome, gap, from + (to - from) * along, a + (b - a) * along, onBody, onBody.Y - body.Position.Y, body.Posture);
@@ -544,7 +545,15 @@ public sealed class Director
             clear = i;
         }
         while (clear > first && Crowded(focus + line * ((float)clear / steps), frame, Margin, Elbow)) clear--;
-        var point = focus + line * ((float)clear / steps);
+        // Then as far out again as there is room for, so the camera glides past things and does not step.
+        float reach = clear, beyond = MathF.Min(clear + 1, steps);
+        for (var i = 0; i < 7 && beyond > reach; i++)
+        {
+            var middle = (reach + beyond) / 2;
+            var there = focus + line * (middle / steps);
+            if (Crowded(there, frame, Sight, Sight) || Crowded(there, frame, Margin, Elbow)) beyond = middle; else reach = middle;
+        }
+        var point = focus + line * (reach / steps);
         // Hemmed in even that close: go up until there is room, and look down.
         for (var lift = 0; lift < 40 && Crowded(point, frame, Margin, Elbow); lift++) point.Y += 0.25f;
         return point;

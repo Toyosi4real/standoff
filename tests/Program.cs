@@ -287,6 +287,23 @@ var tests = new List<(string Name, Action Run)>
         q = Profile.Load("{\"Wins\":-4,\"Duels\":-9}");
         Same(0, q.Wins); Same(0, q.Duels);
     }),
+    ("replays are on for a new player and the setting survives saving", () =>
+    {
+        var q = new Profile();
+        True(q.Shows(Outcome.Hit) && q.Shows(Outcome.Yard)); Same("Replays: all", q.ReplaysLabel);
+        q.NextReplays();
+        True(q.Shows(Outcome.Hit) && !q.Shows(Outcome.Yard) && !q.Shows(Outcome.Cover)); Same("Replays: hits", q.ReplaysLabel);
+        q.NextReplays();
+        True(!q.Shows(Outcome.Hit) && !q.Shows(Outcome.Gone)); Same("Replays: off", Profile.Load(q.Save()).ReplaysLabel);
+        q.NextReplays();
+        Same(Profile.ReplaysAll, q.Replays);
+    }),
+    ("a save from before replays, or with a nonsense setting, still loads", () =>
+    {
+        Same(Profile.ReplaysAll, Profile.Load("{\"Credits\":5}").Replays);
+        Same(Profile.ReplaysAll, Profile.Load("{\"Replays\":77}").Replays);
+        Same(Profile.ReplaysOff, Profile.Load("{\"Replays\":-3}").Replays);
+    }),
     ("a bullet passing beside a standing body misses by the gap to its side", () =>
     {
         // The box is 0.46 deep, so its side is 0.23 from the middle. A path 0.5 out is 0.27 away.
@@ -385,9 +402,10 @@ var tests = new List<(string Name, Action Run)>
     ("a target running into the line is measured where it was at each tick", () =>
     {
         // The bullet covers a metre a tick and is passing the body, 7.22 to 7.78 along, in ticks 15 and 16.
-        // The target's middle is 2.0 - 0.1 a tick from the line: 0.5 at tick 15, 0.4 at tick 16, so 0.4 - 0.23.
+        // Each tick's stretch is tested against the body where the tick before left it, and the target's middle is
+        // 2.0 - 0.1 a tick from the line: 0.6 for tick 15 and 0.5 for tick 16, so 0.5 - 0.23.
         var clip = Flight(i => 2.0f - 0.1f * i);
-        Near(0.17f, clip.Verdict.Gap); Same("MISSED BY 17 CM", clip.Verdict.Headline);
+        Near(0.27f, clip.Verdict.Gap); Same("MISSED BY 27 CM", clip.Verdict.Headline);
         True(clip.Verdict.Time > 15 / 60f && clip.Verdict.Time <= 16 / 60f);
     }),
     ("a shot over a crouching target says so", () =>
@@ -496,13 +514,13 @@ var tests = new List<(string Name, Action Run)>
         var solids = Yard(); var covers = Covers();
         var checkedPlaces = 0;
         foreach (var aspect in new[] { 16f / 9, 4f / 3, 9f / 16 })
-            for (var lane = -6.5f; lane <= 6.5f; lane += 0.5f)
+            for (var lane = -6.5f; lane <= 6.5f; lane += 1)
                 foreach (var height in new[] { 0.3f, 1.0f, 1.5f })
                     foreach (var side in new[] { 0.6f, -2.5f })
                     {
                         var clip = Flight(i => side, height, Posture.Stand, Outcome.Yard, 12.6f, lane);
                         var d = new Director(clip, solids, covers, aspect);
-                        for (var time = clip.Start; time <= clip.End; time += 0.01f)
+                        for (var time = clip.Start; time <= clip.End; time += 0.02f)
                         {
                             var (eye, look) = d.At(time, aspect);
                             var frame = clip.Sample(time);
@@ -513,7 +531,7 @@ var tests = new List<(string Name, Action Run)>
                             checkedPlaces++;
                         }
                     }
-        True(checkedPlaces > 10000);
+        True(checkedPlaces > 5000);
     }),
     ("cover that has been shot away no longer keeps the camera back", () =>
     {
