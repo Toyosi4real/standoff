@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Standoff.Rules;
 
 // A small test runner with no packages to download: each test is a name and a function that throws if it fails.
@@ -286,6 +287,246 @@ var tests = new List<(string Name, Action Run)>
         q = Profile.Load("{\"Wins\":-4,\"Duels\":-9}");
         Same(0, q.Wins); Same(0, q.Duels);
     }),
+    ("a bullet passing beside a standing body misses by the gap to its side", () =>
+    {
+        // The box is 0.46 deep, so its side is 0.23 from the middle. A path 0.5 out is 0.27 away.
+        var gap = Ballistics.Gap(new Vector3(-5, 1, 0.5f), new Vector3(5, 1, 0.5f), Standing(), out var along, out var on);
+        Near(0.27f, gap); Near(0.5f, along); Near(0.23f, on.Z); Near(1, on.Y);
+    }),
+    ("a bullet over the head misses by its height above the box", () =>
+    {
+        Near(0.2f, Ballistics.Gap(new Vector3(-5, 2, 0), new Vector3(5, 2, 0), Standing(), out _, out var on));
+        Near(1.8f, on.Y);
+    }),
+    ("a bullet past the top corner misses by the diagonal", () =>
+    {
+        // 0.4 beyond the side and 0.3 above the top: a 3-4-5 triangle.
+        Near(0.5f, Ballistics.Gap(new Vector3(-5, 2.1f, 0.63f), new Vector3(5, 2.1f, 0.63f), Standing(), out _, out _));
+    }),
+    ("a bullet through the body misses by nothing", () =>
+    {
+        Near(0, Ballistics.Gap(new Vector3(-5, 1, 0.1f), new Vector3(5, 1, 0.1f), Standing(), out _, out _));
+    }),
+    ("a bullet stopped short is measured from where it stopped", () =>
+    {
+        // The front of the box is at x = -0.28. Stopping at -1.28 leaves a metre.
+        Near(1, Ballistics.Gap(new Vector3(-5, 1, 0), new Vector3(-1.28f, 1, 0), Standing(), out var along, out _));
+        Near(1, along);
+    }),
+    ("a body turned a quarter round presents its other side", () =>
+    {
+        // Turned, the 0.56 width lies across the path: 0.5 - 0.28.
+        var turned = Hitbox.At(Vector3.Zero, MathF.PI / 2, Posture.Stand);
+        Near(0.22f, Ballistics.Gap(new Vector3(-5, 1, 0.5f), new Vector3(5, 1, 0.5f), turned, out _, out _));
+    }),
+    ("a box turned an eighth round is nearest at its corner", () =>
+    {
+        // A two metre cube turned 45 degrees has a corner at root two from its middle.
+        var cube = new Box(new Vector3(0, 1, 0), new Vector3(1, 1, 1), MathF.PI / 4);
+        Near(2 - MathF.Sqrt(2), Ballistics.Gap(new Vector3(2, 1, -6), new Vector3(2, 1, 6), cube, out _, out var on));
+        Near(MathF.Sqrt(2), on.X); Near(0, on.Z);
+    }),
+    ("lying down is a lower target than standing", () =>
+    {
+        var prone = Hitbox.At(Vector3.Zero, 0, Posture.Prone);
+        // A chest-high shot clears someone 0.42 high by 0.78.
+        Near(0.78f, Ballistics.Gap(new Vector3(-5, 1.2f, 0), new Vector3(5, 1.2f, 0), prone, out _, out _));
+    }),
+    ("the recorder keeps only its newest ticks", () =>
+    {
+        var r = new Recorder(4);
+        for (var i = 0; i < 10; i++) r.Add(new Frame { Time = i });
+        Same(4, r.Count); Near(6, r[0].Time); Near(9, r[3].Time);
+        r.Clear(); Same(0, r.Count);
+    }),
+    ("each tick remembers how much every piece of cover has left", () =>
+    {
+        var f = new Frame();
+        f.SetCover(0, 2); f.SetCover(9, 1); f.SetCover(3, 2); f.SetCover(3, 0);
+        Same(2, f.CoverLeft(0)); Same(1, f.CoverLeft(9)); Same(0, f.CoverLeft(3)); Same(0, f.CoverLeft(5));
+    }),
+    ("a bullet lands between ticks, when it had flown the distance", () =>
+    {
+        var r = new Recorder();
+        var id = r.Fire(Side.Left, 1, new Vector3(-7, 1.4f, 0), Vector3.UnitX, 60);
+        True(r.Latest(1.2f, 1) == null);
+        r.Land(id, new Vector3(8, 1.4f, 0), -Vector3.UnitX, Outcome.Yard);
+        var shot = r.Find(id)!;
+        Near(1.25f, shot.EndTime); Near(-1, shot.At(1.1f).X); Near(8, shot.At(5).X); Near(-7, shot.At(0).X);
+        Same(id, r.Latest(1.26f, 0.05f)!.Id);
+        True(r.Latest(2, 0.05f) == null);
+    }),
+    ("a shot still in the air has no clip", () =>
+    {
+        var r = new Recorder();
+        for (var i = 0; i <= 10; i++) r.Add(new Frame { Time = i / 60f });
+        var id = r.Fire(Side.Left, 0, Vector3.Zero, Vector3.UnitX, 60);
+        True(r.Cut(id, 0.5f) == null); True(r.Cut(99, 0.5f) == null);
+    }),
+    ("a clip starts the asked time before the shot and runs to the newest tick", () =>
+    {
+        var r = new Recorder(600);
+        for (var i = 0; i <= 300; i++) r.Add(Tick(i, 0));
+        var id = r.Fire(Side.Left, 200 / 60f, new Vector3(-7.5f, 1, 0), Vector3.UnitX, 60);
+        r.Land(id, new Vector3(13, 1, 0), -Vector3.UnitX, Outcome.Yard);
+        var clip = r.Cut(id, 0.5f)!;
+        Near(170 / 60f, clip.Start); Near(300 / 60f, clip.End); Same(131, clip.Frames.Count); Same(1, clip.Shots.Count);
+        Same(Side.Right, clip.Target);
+    }),
+    ("a still target is missed by the distance from the path to its side", () =>
+    {
+        // The target stands 0.9 to one side of the line: 0.9 - 0.23 = 0.67.
+        var clip = Flight(i => 0.9f);
+        Near(0.67f, clip.Verdict.Gap); Same(67, clip.Verdict.Centimetres);
+        Same("MISSED BY 67 CM", clip.Verdict.Headline); Same("It passed wide of the waist", clip.Verdict.Detail);
+        // It is nearest as it crosses the body, a quarter of a second out at 60 metres a second.
+        True(clip.Verdict.Time > 0.24f && clip.Verdict.Time < 0.26f);
+    }),
+    ("a target running into the line is measured where it was at each tick", () =>
+    {
+        // The bullet covers a metre a tick and is passing the body, 7.22 to 7.78 along, in ticks 15 and 16.
+        // The target's middle is 2.0 - 0.1 a tick from the line: 0.5 at tick 15, 0.4 at tick 16, so 0.4 - 0.23.
+        var clip = Flight(i => 2.0f - 0.1f * i);
+        Near(0.17f, clip.Verdict.Gap); Same("MISSED BY 17 CM", clip.Verdict.Headline);
+        True(clip.Verdict.Time > 15 / 60f && clip.Verdict.Time <= 16 / 60f);
+    }),
+    ("a shot over a crouching target says so", () =>
+    {
+        var clip = Flight(i => 0, 1.4f, Posture.Crouch);
+        Near(0.28f, clip.Verdict.Gap); Same("It passed overhead", clip.Verdict.Detail);
+    }),
+    ("misses are worded by their size", () =>
+    {
+        Same("UNDER 1 CM", new Verdict(Outcome.Yard, 0.004f, 0, default, default, 1, Posture.Stand).Distance);
+        Same("9 CM", new Verdict(Outcome.Yard, 0.09f, 0, default, default, 1, Posture.Stand).Distance);
+        Same("1.4 M", new Verdict(Outcome.Yard, 1.44f, 0, default, default, 1, Posture.Stand).Distance);
+    }),
+    ("a hit reports where on the body it struck", () =>
+    {
+        var clip = Flight(i => 0, 1.3f, Posture.Stand, Outcome.Hit);
+        Near(0, clip.Verdict.Gap); Same("HIT", clip.Verdict.Headline); Same("Struck the chest, 1.30 m up", clip.Verdict.Detail);
+        Near(7.22f, clip.Verdict.OnPath.X);
+        Same("head", (clip.Verdict with { Height = 1.6f }).Zone); Same("legs", (clip.Verdict with { Height = 0.4f }).Zone);
+    }),
+    ("a bullet stopped by cover is measured from where it stopped", () =>
+    {
+        // Stopped two metres short of the front of the body.
+        var clip = Flight(i => 0, 1, Posture.Stand, Outcome.Cover, 5.22f);
+        Near(2, clip.Verdict.Gap); Same("STOPPED BY COVER", clip.Verdict.Headline);
+        Same("It was 2.0 m from the waist when it stopped", clip.Verdict.Detail);
+    }),
+    ("between ticks the clip shows part way from one to the next", () =>
+    {
+        var clip = Flight(i => 2.0f - 0.1f * i);
+        var half = clip.Sample(10.5f / 60);
+        Near(0.95f, half.Right.Position.Z); Near(10.5f / 60, half.Time);
+        Near(2, clip.Sample(-5).Right.Position.Z); Near(clip.Last.Right.Position.Z, clip.Sample(99).Right.Position.Z);
+    }),
+    ("a looping animation is not blended across its restart", () =>
+    {
+        var a = Tick(0, 0); a.Right.Motion = "Jog"; a.Right.MotionTime = 0.9f;
+        var b = Tick(1, 0); b.Right.Motion = "Jog"; b.Right.MotionTime = 0.1f;
+        var shot = new Shot(1, Side.Left, 0, Vector3.Zero, Vector3.UnitX, 60) { Outcome = Outcome.Gone, EndTime = 0.01f };
+        Near(0.9f, new Clip(new[] { a, b }, new[] { shot }, shot).Sample(0.5f / 60).Right.MotionTime);
+    }),
+    ("a replay plays the aim, the flight, a held moment and the aftermath in turn", () =>
+    {
+        var t = new Timeline(0, 0.6f, 0.85f, 2);
+        Same(Beat.Aim, t.Beat); Near(0, t.Time); Near(1.15f, t.End);
+        t.Advance(0.6f); Near(0.3f, t.Time);
+        t.Advance(0.6f); Same(Beat.Flight, t.Beat); Near(0.6f, t.Time);
+        // A quarter second of flight is stretched over 1.9 seconds.
+        t.Advance(0.95f); Near(0.725f, t.Time);
+        t.Advance(0.95f); Same(Beat.Verdict, t.Beat); Near(0.85f, t.Time);
+        t.Advance(1); Same(Beat.Verdict, t.Beat); Near(0.85f, t.Time); Near(1, t.Held);
+        t.Advance(0.25f); Same(Beat.Aftermath, t.Beat);
+        t.Advance(0.5f); Near(1.0f, t.Time);
+        t.Advance(5); True(t.Done); Near(1.15f, t.Time);
+    }),
+    ("a replay takes as long as its parts whatever the frame rate", () =>
+    {
+        var t = new Timeline(0, 0.6f, 0.85f, 2);
+        Near(1.2f + 1.9f + 1.25f + 1, t.Length);
+        var watched = 0f; var last = t.Time;
+        while (!t.Done && watched < 30) { t.Advance(1 / 37f); watched += 1 / 37f; True(t.Time >= last); last = t.Time; }
+        True(Math.Abs(watched - t.Length) < 0.06f);
+        var one = new Timeline(0, 0.6f, 0.85f, 2);
+        one.Advance(60); True(one.Done); Near(1.15f, one.Time);
+    }),
+    ("a replay can be skipped at any moment", () =>
+    {
+        var t = new Timeline(0, 0.6f, 0.85f, 2);
+        t.Advance(0.4f); t.Skip();
+        True(t.Done); Near(t.End, t.Time);
+        t.Advance(3); Near(t.End, t.Time);
+    }),
+    ("a shot decided at the muzzle still has a replay that ends", () =>
+    {
+        var t = new Timeline(1, 1, 1, 1);
+        t.Advance(Timeline.HoldSeconds + 0.1f); True(t.Done);
+    }),
+    ("the camera stands further back on a narrow screen", () =>
+    {
+        // At 38 degrees, 1.5 metres above and below the bullet need 4.36 metres of distance.
+        Near(4.356f, Director.Distance(16f / 9), 0.01f);
+        True(Director.Distance(9f / 16) > Director.Distance(1) && Director.Distance(1) > Director.Distance(16f / 9));
+        Near(13, Director.Distance(0.2f));
+    }),
+    ("the camera films from the open side when nothing is in the way", () =>
+    {
+        // The target stands on the far side of the line, so the near side has the clear view.
+        var d = new Director(Flight(i => -0.9f), Yard(), Covers(), 16f / 9);
+        var (eye, look) = d.At(0.1f, 16f / 9);
+        True(d.Side.Z > 0.99f);
+        Near(-1.5f, look.X, 0.01f); True(eye.Z > 3.5f && eye.Y > 0.4f);
+    }),
+    ("the camera goes round to the far side when the target would block the view", () =>
+    {
+        True(new Director(Flight(i => 0.9f), Yard(), Covers(), 16f / 9).Side.Z < -0.99f);
+    }),
+    ("the camera travels with the bullet and stops where the shot was decided", () =>
+    {
+        var clip = Flight(i => 0.9f);
+        var d = new Director(clip, Yard(), Covers(), 16f / 9);
+        Near(-7.5f, d.Focus(-1).X); Near(-1.5f, d.Focus(0.1f).X);
+        Near(clip.Verdict.OnPath.X, d.Focus(5).X);
+    }),
+    ("the camera is never inside a container, cover or a fighter", () =>
+    {
+        var solids = Yard(); var covers = Covers();
+        var checkedPlaces = 0;
+        foreach (var aspect in new[] { 16f / 9, 4f / 3, 9f / 16 })
+            for (var lane = -6.5f; lane <= 6.5f; lane += 0.5f)
+                foreach (var height in new[] { 0.3f, 1.0f, 1.5f })
+                    foreach (var side in new[] { 0.6f, -2.5f })
+                    {
+                        var clip = Flight(i => side, height, Posture.Stand, Outcome.Yard, 12.6f, lane);
+                        var d = new Director(clip, solids, covers, aspect);
+                        for (var time = clip.Start; time <= clip.End; time += 0.01f)
+                        {
+                            var (eye, look) = d.At(time, aspect);
+                            var frame = clip.Sample(time);
+                            foreach (var box in solids) True(Ballistics.Gap(eye, box) >= Director.Margin - 0.001f);
+                            for (var i = 0; i < covers.Count; i++) True(frame.CoverLeft(i) == 0 || Ballistics.Gap(eye, covers[i]) >= Director.Margin - 0.001f);
+                            True(Ballistics.Gap(eye, frame.Left.Box) >= Director.Elbow - 0.001f && Ballistics.Gap(eye, frame.Right.Box) >= Director.Elbow - 0.001f);
+                            True(eye.Y >= 0.39f && Vector3.Distance(eye, look) >= 1);
+                            checkedPlaces++;
+                        }
+                    }
+        True(checkedPlaces > 10000);
+    }),
+    ("cover that has been shot away no longer keeps the camera back", () =>
+    {
+        // A crate stack right beside the bullet's path on the camera's side.
+        var crate = new[] { new Box(new Vector3(0, 1.1f, 2.2f), new Vector3(0.5f, 1.1f, 0.55f)) };
+        var whole = Flight(i => -0.9f);
+        var broken = Flight(i => -0.9f, coverLeft: 0);
+        var none = Array.Empty<Box>();
+        var wide = new Director(broken, none, crate, 16f / 9).At(0.125f, 16f / 9).Eye;
+        var kept = new Director(whole, none, crate, 16f / 9).At(0.125f, 16f / 9).Eye;
+        True(Ballistics.Gap(kept, crate[0]) >= Director.Margin - 0.001f);
+        True(Vector3.Distance(wide, kept) > 0.5f);
+    }),
 };
 
 var failed = 0;
@@ -301,3 +542,55 @@ static Duel Started() { var d = new Duel(); d.StartMatch(Side.Left); return d; }
 static Duel InTurn() { var d = Started(); d.Tick(Duel.IntroSeconds + 0.01f); return d; }
 static void True(bool condition) { if (!condition) throw new Exception("expected true"); }
 static void Same<T>(T expected, T actual) { if (!Equals(expected, actual)) throw new Exception($"expected {expected}, got {actual}"); }
+static void Near(float expected, float actual, float within = 0.002f) { if (!(MathF.Abs(expected - actual) <= within)) throw new Exception($"expected {expected}, got {actual}"); }
+static Box Standing() => Hitbox.At(Vector3.Zero, 0, Posture.Stand);
+
+// One tick of a duel fought along the X axis: the shooter stands still on the left, the target is `aside` from the line.
+static Frame Tick(int i, float aside, Posture posture = Posture.Stand, int coverLeft = 2, float lane = 0)
+{
+    var frame = new Frame { Time = i / 60f };
+    frame.Left.Position = new Vector3(-8, 0, lane);
+    frame.Right.Position = new Vector3(7.5f, 0, lane + aside); frame.Right.Posture = posture;
+    for (var c = 0; c < 10; c++) frame.SetCover(c, coverLeft);
+    return frame;
+}
+
+// A shot at 60 metres a second, a metre a tick, from 7.5 on the left towards a target 15 metres away.
+static Clip Flight(Func<int, float> aside, float height = 1, Posture posture = Posture.Stand, Outcome outcome = Outcome.Yard, float stop = 13, float lane = 0, int coverLeft = 2)
+{
+    var frames = new Frame[31];
+    for (var i = 0; i <= 30; i++) frames[i] = Tick(i, aside(i), posture, coverLeft, lane);
+    if (outcome == Outcome.Hit) stop = 7.22f;
+    var shot = new Shot(1, Side.Left, 0, new Vector3(-7.5f, height, lane), Vector3.UnitX, 60) { Outcome = outcome, End = new Vector3(stop, height, lane), Normal = -Vector3.UnitX, EndTime = (stop + 7.5f) / 60 };
+    return new Clip(frames, new[] { shot }, shot);
+}
+
+// The yard as the game lays it out: containers along the far side and at each end, drums and tyres in the corners.
+static List<Box> Yard()
+{
+    var half = new Vector3(6.1f, 1.3f, 1.22f);
+    var list = new List<Box>
+    {
+        new(new Vector3(-6.3f, 1.3f, -9), half), new(new Vector3(6.3f, 1.3f, -9), half),
+        new(new Vector3(-6.3f, 3.9f, -9.2f), half), new(new Vector3(8.6f, 3.9f, -9.1f), half),
+        new(new Vector3(-14, 1.3f, -1.2f), half, MathF.PI / 2), new(new Vector3(14, 1.3f, 1.2f), half, MathF.PI / 2),
+        new(new Vector3(-14.1f, 3.9f, -3), half, MathF.PI / 2), new(new Vector3(14.2f, 3.9f, 2), half, MathF.PI / 2),
+        new(new Vector3(-11.2f, 0.48f, 6.3f), new Vector3(0.36f, 0.48f, 0.36f)),
+    };
+    foreach (var (x, z) in new[] { (-11.3f, -6.3f), (-10.4f, -6.5f), (11.2f, -6.4f), (11.4f, 6.2f) }) list.Add(new Box(new Vector3(x, 0.44f, z), new Vector3(0.29f, 0.44f, 0.29f)));
+    return list;
+}
+
+static List<Box> Covers()
+{
+    var plan = new[]
+    {
+        (new Vector3(-9.2f, 0, -4.2f), new Vector3(1.0f, 2.25f, 1.1f)), (new Vector3(-8.8f, 0, 3.9f), new Vector3(1.0f, 2.25f, 1.1f)),
+        (new Vector3(-5.0f, 0, 2.1f), new Vector3(0.45f, 1.1f, 2.6f)), (new Vector3(-6.0f, 0, -1.9f), new Vector3(0.45f, 1.1f, 2.2f)),
+        (new Vector3(-4.6f, 0, -5.1f), new Vector3(0.6f, 0.66f, 1.8f)),
+    };
+    var list = new List<Box>();
+    foreach (var sign in new[] { 1f, -1f })
+        foreach (var (at, size) in plan) list.Add(new Box(new Vector3(at.X * sign, size.Y / 2, at.Z * sign), size / 2));
+    return list;
+}

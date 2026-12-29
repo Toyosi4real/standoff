@@ -207,13 +207,9 @@ public partial class Fighter : CharacterBody3D
     private void Reshape()
     {
         var box = (BoxShape3D)_hurt.Shape;
-        var (size, centre) = Rolling ? (new Vector3(0.7f, 0.85f, 0.7f), 0.45f) : Stance switch
-        {
-            Stance.Crouch => (new Vector3(0.6f, 1.12f, 0.6f), 0.56f),
-            Stance.Prone => (new Vector3(0.62f, 0.42f, 1.75f), 0.21f),
-            _ => (new Vector3(0.56f, 1.8f, 0.46f), 0.9f),
-        };
-        box.Size = size;
+        // The sizes are kept with the rules, where the replay measures its near misses against the same boxes.
+        var (size, centre) = Hitbox.Of(Rolling ? Posture.Roll : Stance switch { Stance.Crouch => Posture.Crouch, Stance.Prone => Posture.Prone, _ => Posture.Stand });
+        box.Size = new Vector3(size.X, size.Y, size.Z);
         _hurt.Position = new Vector3(0, centre, 0);
         _hurt.Rotation = new Vector3(0, Mathf.Atan2(Facing.X, Facing.Z), 0);
         var capsule = (CapsuleShape3D)_body.Shape;
@@ -283,7 +279,8 @@ public partial class Fighter : CharacterBody3D
         _pivot.Position = Vector3.Zero;
         _pivot.Rotation = new Vector3(0, Mathf.Atan2(Facing.X, Facing.Z), 0);
         Show("Death01", 0.08f, 1, true);
-        ((BoxShape3D)_hurt.Shape).Size = new Vector3(0.01f, 0.01f, 0.01f);
+        var gone = Hitbox.Of(Posture.Down).Size;
+        ((BoxShape3D)_hurt.Shape).Size = new Vector3(gone.X, gone.Y, gone.Z);
     }
 
     public void Cheer() => Show("Idle", 0.3f);
