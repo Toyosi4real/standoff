@@ -320,9 +320,11 @@ public partial class Game : Node3D
                 case Key.Escape:
                     if (_hud.Screen == Screen.Play) Pause(true); else if (_hud.Screen == Screen.Paused) Pause(false);
                     break;
-                case Key.Space: _rollKey = true; break;
-                case Key.C: _crouch = !_crouch; _prone = false; break;
-                case Key.X or Key.Z: _prone = !_prone; _crouch = false; break;
+                // The keys for the body are orders only while the duel is running. Pressed on the pause screen or a menu
+                // they would otherwise wait there, and be carried out the moment play went on.
+                case Key.Space when _hud.Screen == Screen.Play: _rollKey = true; break;
+                case Key.C when _hud.Screen == Screen.Play: _crouch = !_crouch; _prone = false; break;
+                case Key.X or Key.Z when _hud.Screen == Screen.Play: _prone = !_prone; _crouch = false; break;
                 case Key.Enter when _hud.Screen is Screen.Menu or Screen.Over: Begin(); break;
             }
         }
