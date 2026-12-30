@@ -71,6 +71,8 @@ public partial class Game : Node3D
         _touch = new Touch { Visible = false };
         layer.AddChild(_touch);
         _hud = new Hud { Profile = Profile };
+        // The menu opens on the opponent and the fighter chosen last time. A match with nothing drawn is no one's choice.
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--sim") < 0) { _hud.Level = Mathf.Clamp(Profile.Opponent, 0, Bot.Levels.Length - 1); _hud.Pick = Profile.Fighter; }
         layer.AddChild(_hud);
         _touch.Fire += () => _click = true;
         _touch.Roll += () => _rollKey = true;
@@ -87,7 +89,7 @@ public partial class Game : Node3D
         _hud.Leave += ToMenu;
         _hud.Quit += () => GetTree().Quit();
         for (var i = 0; i < 2; i++) BuildLaser(_lasers[i]);
-        Cast(0);
+        Cast(_hud.Pick);
 
         // Two ways to run without a person: a whole match played fast with nothing drawn, and a watched match that saves pictures.
         foreach (var argument in OS.GetCmdlineUserArgs())

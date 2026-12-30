@@ -72,6 +72,12 @@ public sealed class Profile
     public int Replays { get; set; } = ReplaysAll;
     public const int ReplaysOff = 0, ReplaysHits = 1, ReplaysAll = 2;
 
+    /// <summary>The opponent last chosen on the menu, from the easiest at 0 to the hardest at <see cref="OpponentTop"/>.</summary>
+    public int Opponent { get; set; } = 1;
+    /// <summary>Which of the fighters the player last chose to play as.</summary>
+    public int Fighter { get; set; }
+    public const int OpponentTop = 2, FighterTop = 1;
+
     /// <summary>Whether a shot that ended this way gets a replay.</summary>
     public bool Shows(Outcome outcome) => Replays == ReplaysAll || (Replays == ReplaysHits && outcome == Outcome.Hit);
     public string ReplaysLabel => Replays switch { ReplaysOff => "Replays: off", ReplaysHits => "Replays: hits", _ => "Replays: all" };
@@ -154,6 +160,8 @@ public sealed class Profile
             profile.Duels = Math.Max(0, profile.Duels);
             profile.Wins = Math.Clamp(profile.Wins, 0, profile.Duels);
             profile.Replays = Math.Clamp(profile.Replays, ReplaysOff, ReplaysAll);
+            profile.Opponent = Math.Clamp(profile.Opponent, 0, OpponentTop);
+            profile.Fighter = Math.Clamp(profile.Fighter, 0, FighterTop);
             profile.Guns ??= new();
             profile.Skills ??= new();
             foreach (var gun in profile.Guns.Keys.ToList())

@@ -644,6 +644,22 @@ var tests = new List<(string Name, Action Run)>
         // Fingers still on the glass from before do nothing more until they land again.
         True(!f.Drag(1, new V2(1010, 300))); f.Drag(0, new V2(400, 500)); Same(V2.Zero, f.Move);
     }),
+    ("the opponent and the fighter chosen on the menu are remembered", () =>
+    {
+        var fresh = new Profile();
+        Same(1, fresh.Opponent); Same(0, fresh.Fighter);
+        fresh.Opponent = 2; fresh.Fighter = 1;
+        var back = Profile.Load(fresh.Save());
+        Same(2, back.Opponent); Same(1, back.Fighter);
+    }),
+    ("a save from before the choices were kept, or with choices that do not exist, still loads", () =>
+    {
+        var old = Profile.Load("{\"Credits\":40,\"Replays\":1}");
+        Same(1, old.Opponent); Same(0, old.Fighter); Same(40, old.Credits);
+        var edited = Profile.Load("{\"Opponent\":9,\"Fighter\":-3}");
+        Same(Profile.OpponentTop, edited.Opponent); Same(0, edited.Fighter);
+        Same(0, Profile.Load("{\"Opponent\":-1,\"Fighter\":7}").Opponent); Same(Profile.FighterTop, Profile.Load("{\"Fighter\":7}").Fighter);
+    }),
 };
 
 var failed = 0;

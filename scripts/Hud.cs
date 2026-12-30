@@ -50,11 +50,11 @@ public partial class Hud : Control
         _menu = Column(0.5f, 230);
         _menu.AddChild(Heading("OPPONENT"));
         var levels = Row();
-        for (var i = 0; i < 3; i++) { var n = i; _levels[i] = Plain(Bot.Levels[i].Name, () => { Level = n; Refresh(); }); levels.AddChild(_levels[i]); }
+        for (var i = 0; i < 3; i++) { var n = i; _levels[i] = Plain(Bot.Levels[i].Name, () => { Level = n; Profile.Opponent = n; Kept?.Invoke(); Refresh(); }); levels.AddChild(_levels[i]); }
         _menu.AddChild(levels);
         _menu.AddChild(Heading("YOUR FIGHTER"));
         var picks = Row();
-        foreach (var (name, i) in new[] { ("Mason", 0), ("Kira", 1) }) { _picks[i] = Plain(name, () => { Pick = i; Refresh(); Changed?.Invoke(); }); picks.AddChild(_picks[i]); }
+        foreach (var (name, i) in new[] { ("Mason", 0), ("Kira", 1) }) { _picks[i] = Plain(name, () => { Pick = i; Profile.Fighter = i; Refresh(); Changed?.Invoke(); }); picks.AddChild(_picks[i]); }
         _menu.AddChild(picks);
         _menu.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
         _menu.AddChild(Main("Start the duel", () => Start?.Invoke()));
