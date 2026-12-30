@@ -52,6 +52,14 @@ public readonly record struct Loadout(Weapon Weapon, int WeaponLevel, int Plates
         StaminaPool: 1 + 0.18f * stamina,
         Recovery: 1 + 0.12f * stamina,
         Steadiness: 1 - 0.14f * focus);
+
+    /// <summary>What the computer opponent brings at each level. Harder opponents are better equipped as well as better shots.</summary>
+    public static Loadout Rival(int level) => level switch
+    {
+        <= 0 => Build(Weapon.Find("service"), 0, 0, 0, 0, 0),
+        1 => Build(Weapon.Find("compact"), 1, 1, 1, 2, 2),
+        _ => Build(Weapon.Find("magnum"), 2, 2, 3, 3, 4),
+    };
 }
 
 /// <summary>

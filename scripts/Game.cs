@@ -126,7 +126,7 @@ public partial class Game : Node3D
         var kira = (Name: "Kira", Female: true);
         var cast = pick == 0 ? new[] { mason, kira } : new[] { kira, mason };
         // The player wears olive and carries a green laser. The opponent wears khaki and carries a red one.
-        var rival = Rival(_hud.Level);
+        var rival = Loadout.Rival(_hud.Level);
         for (var i = 0; i < 2; i++)
         {
             var fighter = new Fighter
@@ -148,14 +148,6 @@ public partial class Game : Node3D
 
     /// <summary>The player's saved progress.</summary>
     public Profile Profile = new();
-
-    /// <summary>What the opponent brings. Harder opponents are better equipped as well as better shots.</summary>
-    private static Loadout Rival(int level) => level switch
-    {
-        0 => Loadout.Build(Weapon.Find("service"), 0, 0, 0, 0, 0),
-        1 => Loadout.Build(Weapon.Find("compact"), 1, 1, 1, 2, 2),
-        _ => Loadout.Build(Weapon.Find("magnum"), 2, 2, 3, 3, 4),
-    };
 
     private static Profile Read()
     {

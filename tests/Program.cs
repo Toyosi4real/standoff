@@ -689,6 +689,65 @@ var tests = new List<(string Name, Action Run)>
             Same(0, q.Credits); Same("service", q.Equipped); True(q.Owns("service")); Same(1, q.Guns.Count);
         }
     }),
+    ("every level of gunsmith work betters every gun in each respect, and leaves it a gun", () =>
+    {
+        foreach (var gun in Weapon.All)
+            for (var level = 1; level <= Weapon.TopLevel; level++)
+            {
+                True(gun.VelocityAt(level) > gun.VelocityAt(level - 1));
+                True(gun.SqueezeAt(level) < gun.SqueezeAt(level - 1)); True(gun.SwayAt(level) < gun.SwayAt(level - 1));
+                // The squeeze is the dodger's warning and the sway is the shooter's difficulty: neither may be tuned away.
+                True(gun.SqueezeAt(level) >= 0.15f); True(gun.SwayAt(level) > 0);
+            }
+        var best = Loadout.Build(Weapon.Find("match"), Weapon.TopLevel, Profile.ArmourTop, Profile.SkillTop, Profile.SkillTop, Profile.SkillTop);
+        True(best.Sway > 0); True(best.Steadiness > 0);
+    }),
+    ("no gun is outdone in every respect by a cheaper one, and only the first is free", () =>
+    {
+        foreach (var gun in Weapon.All)
+        {
+            Same(gun.Id == "service", gun.Price == 0);
+            foreach (var cheaper in Weapon.All)
+            {
+                if (cheaper.Price >= gun.Price) continue;
+                True(gun.Velocity > cheaper.Velocity || gun.Squeeze < cheaper.Squeeze || gun.Sway < cheaper.Sway);
+                // Nor does tuning the cheaper one all the way make the dearer one pointless once it is tuned too.
+                True(gun.VelocityAt(Weapon.TopLevel) > cheaper.VelocityAt(Weapon.TopLevel) || gun.SqueezeAt(Weapon.TopLevel) < cheaper.SqueezeAt(Weapon.TopLevel) || gun.SwayAt(Weapon.TopLevel) < cheaper.SwayAt(Weapon.TopLevel));
+            }
+        }
+    }),
+    ("a harder opponent is at least as well equipped in everything but the trigger", () =>
+    {
+        for (var level = 1; level <= Profile.OpponentTop; level++)
+        {
+            var easier = Loadout.Rival(level - 1); var harder = Loadout.Rival(level);
+            True(harder.Plates >= easier.Plates); True(harder.Velocity > easier.Velocity); True(harder.Sway < easier.Sway);
+            True(harder.Speed >= easier.Speed); True(harder.StaminaPool >= easier.StaminaPool); True(harder.Recovery >= easier.Recovery);
+        }
+        // The first opponent has what a new player has, and levels that do not exist are the nearest that does.
+        Same(new Profile().Loadout(), Loadout.Rival(0));
+        Same(Loadout.Rival(0), Loadout.Rival(-4)); Same(Loadout.Rival(Profile.OpponentTop), Loadout.Rival(9));
+        // No opponent carries more than can be bought.
+        True(Loadout.Rival(Profile.OpponentTop).Plates <= Profile.ArmourTop);
+    }),
+    ("everything can be bought with what duels pay, in a number of wins a person would play", () =>
+    {
+        // Buy the lot and see what it came to.
+        var p = new Profile { Credits = int.MaxValue };
+        foreach (var gun in Weapon.All) { p.Buy(gun); while (p.Tune(gun)) { } }
+        foreach (var skill in Enum.GetValues<Skill>()) while (p.Train(skill)) { }
+        var all = int.MaxValue - p.Credits;
+        foreach (var gun in Weapon.All) Same(Weapon.TopLevel, p.GunLevel(gun.Id));
+        foreach (var skill in Enum.GetValues<Skill>()) Same(Profile.Top(skill), p.Level(skill));
+        for (var level = 0; level <= Profile.OpponentTop; level++)
+        {
+            var win = new Profile().Reward(true, 3, level);
+            True(all / win >= 20); True(all / win <= 60);
+            // A single win always buys something, and a single loss never buys the dearest gun.
+            True(win >= new Profile().Cost(Skill.Strength)!.Value);
+            True(new Profile().Reward(false, 2, level) < Weapon.Find("match").Price);
+        }
+    }),
 };
 
 var failed = 0;
