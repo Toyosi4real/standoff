@@ -145,6 +145,13 @@ public partial class Touch : Control
         QueueRedraw();
     }
 
+    public override void _Notification(int what)
+    {
+        // While the controls are put away no touch is followed, so a finger that was down when they went would never be
+        // seen to lift: the stick would stay pushed over and the next thumb to land would be turned away.
+        if (what == NotificationVisibilityChanged && !Visible) Release();
+    }
+
     public override void _Process(double delta) => QueueRedraw();
 
     public override void _Draw()
