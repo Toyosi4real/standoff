@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Standoff.Rules;
+using V2 = System.Numerics.Vector2;
 
 // A small test runner with no packages to download: each test is a name and a function that throws if it fails.
 var tests = new List<(string Name, Action Run)>
@@ -545,6 +546,104 @@ var tests = new List<(string Name, Action Run)>
         True(Ballistics.Gap(kept, crate[0]) >= Director.Margin - 0.001f);
         True(Vector3.Distance(wide, kept) > 0.5f);
     }),
+    ("a thumb landing on the left takes the stick where it lands, and one on the right takes the aim", () =>
+    {
+        var f = new Fingers();
+        Same(null, f.Down(0, new V2(300, 500), NoPads(), 1600));
+        True(f.Steering && !f.Aiming); Same(new V2(300, 500), f.StickHome); Same(V2.Zero, f.Move);
+        Same(null, f.Down(1, new V2(1200, 400), NoPads(), 1600));
+        True(f.Aiming);
+        // Only the aiming finger's movement is aim. The stick's is steering.
+        True(f.Drag(1, new V2(1210, 400))); True(!f.Drag(0, new V2(300, 500))); True(!f.Drag(5, new V2(0, 0)));
+    }),
+    ("a small push of the stick is ignored and the rest of its travel runs from nothing to full", () =>
+    {
+        var f = new Fingers();
+        f.Down(0, new V2(300, 500), NoPads(), 1600);
+        f.Drag(0, new V2(300 + Fingers.StickReach * 0.1f, 500));
+        Same(V2.Zero, f.Move);
+        // Half way between the dead middle and the rim is half speed, not 0.56 of it.
+        f.Drag(0, new V2(300, 500 - Fingers.StickReach * (Fingers.Dead + (1 - Fingers.Dead) / 2)));
+        Near(0, f.Move.X); Near(-0.5f, f.Move.Y);
+        f.Drag(0, new V2(300 + Fingers.StickReach, 500));
+        Near(1, f.Move.X); Near(0, f.Move.Y);
+    }),
+    ("the stick means run only near its rim", () =>
+    {
+        var f = new Fingers();
+        f.Down(0, new V2(300, 500), NoPads(), 1600);
+        f.Drag(0, new V2(300 + Fingers.StickReach * 0.9f, 500));
+        True(!f.Sprint);
+        f.Drag(0, new V2(300 + Fingers.StickReach * 0.97f, 500));
+        True(f.Sprint);
+    }),
+    ("a thumb dragged past the rim takes the stick with it", () =>
+    {
+        var f = new Fingers();
+        f.Down(0, new V2(300, 500), NoPads(), 1600);
+        f.Drag(0, new V2(500, 500));
+        Near(1, f.Move.Length()); Near(500 - Fingers.StickReach, f.StickHome.X, 0.01f);
+        // So coming back a little is felt at once, without first returning the whole way.
+        f.Drag(0, new V2(500 - Fingers.StickReach, 500));
+        Same(V2.Zero, f.Move);
+        f.Drag(0, new V2(500 - Fingers.StickReach * 2, 500));
+        Near(-1, f.Move.X);
+    }),
+    ("lifting the thumb centres the stick and frees it for the next thumb", () =>
+    {
+        var f = new Fingers();
+        f.Down(0, new V2(300, 500), NoPads(), 1600);
+        f.Drag(0, new V2(380, 500));
+        // A second finger on the stick's side does not take the stick from the first.
+        f.Down(2, new V2(100, 100), NoPads(), 1600);
+        Same(new V2(300, 500), f.StickHome);
+        f.Up(2); True(f.Steering);
+        f.Up(0);
+        True(!f.Steering); Same(V2.Zero, f.Move);
+        f.Down(3, new V2(200, 600), NoPads(), 1600);
+        True(f.Steering); Same(new V2(200, 600), f.StickHome);
+    }),
+    ("a button is pressed from a little outside it, and held until that finger lifts", () =>
+    {
+        var f = new Fingers();
+        var pads = new[] { new Pad("roll", "ROLL", new V2(1400, 700), 84), new Pad("crouch", "CROUCH", new V2(1240, 730), 62) };
+        Same("roll", f.Down(0, new V2(1400 + 84 + Fingers.Slack - 1, 700), pads, 1600));
+        True(f.Holds("roll") && !f.Holds("crouch") && !f.Aiming);
+        Same(null, f.Down(1, new V2(1400 + 84 + Fingers.Slack + 40, 500), pads, 1600));
+        True(f.Aiming);
+        Same("crouch", f.Down(2, new V2(1240, 730), pads, 1600));
+        f.Up(0);
+        True(!f.Holds("roll") && f.Holds("crouch"));
+    }),
+    ("a button on the stick's side is a button, not the stick", () =>
+    {
+        var f = new Fingers();
+        Same("fire", f.Down(0, new V2(100, 400), new[] { new Pad("fire", "FIRE", new V2(96, 400), 58) }, 1600));
+        True(!f.Steering);
+    }),
+    ("a finger that comes down again without having lifted starts afresh", () =>
+    {
+        var f = new Fingers();
+        var pads = new[] { new Pad("fire", "FIRE", new V2(1400, 700), 88) };
+        f.Down(0, new V2(300, 500), NoPads(), 1600);
+        f.Drag(0, new V2(380, 500));
+        // The lift was lost, as happens when the system takes a touch away. The same finger now presses a button.
+        Same("fire", f.Down(0, new V2(1400, 700), pads, 1600));
+        True(!f.Steering); Same(V2.Zero, f.Move);
+        Same(null, f.Down(0, new V2(250, 450), pads, 1600));
+        True(f.Steering && !f.Holds("fire")); Same(new V2(250, 450), f.StickHome);
+    }),
+    ("letting go of everything leaves nothing held", () =>
+    {
+        var f = new Fingers();
+        var pads = new[] { new Pad("roll", "ROLL", new V2(1400, 700), 84) };
+        f.Down(0, new V2(300, 500), pads, 1600); f.Drag(0, new V2(380, 500));
+        f.Down(1, new V2(1000, 300), pads, 1600); f.Down(2, new V2(1400, 700), pads, 1600);
+        f.Release();
+        True(!f.Steering && !f.Aiming && !f.Holds("roll")); Same(V2.Zero, f.Move);
+        // Fingers still on the glass from before do nothing more until they land again.
+        True(!f.Drag(1, new V2(1010, 300))); f.Drag(0, new V2(400, 500)); Same(V2.Zero, f.Move);
+    }),
 };
 
 var failed = 0;
@@ -561,6 +660,7 @@ static Duel InTurn() { var d = Started(); d.Tick(Duel.IntroSeconds + 0.01f); ret
 static void True(bool condition) { if (!condition) throw new Exception("expected true"); }
 static void Same<T>(T expected, T actual) { if (!Equals(expected, actual)) throw new Exception($"expected {expected}, got {actual}"); }
 static void Near(float expected, float actual, float within = 0.002f) { if (!(MathF.Abs(expected - actual) <= within)) throw new Exception($"expected {expected}, got {actual}"); }
+static Pad[] NoPads() => Array.Empty<Pad>();
 static Box Standing() => Hitbox.At(Vector3.Zero, 0, Posture.Stand);
 
 // One tick of a duel fought along the X axis: the shooter stands still on the left, the target is `aside` from the line.

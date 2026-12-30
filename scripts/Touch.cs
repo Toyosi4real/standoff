@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Standoff.Rules;
 
 namespace Standoff;
 
@@ -11,9 +12,9 @@ namespace Standoff;
 public partial class Touch : Control
 {
     /// <summary>Where the stick points, at most one long. Up on the screen is negative Y.</summary>
-    public Vector2 Move { get; private set; }
+    public Vector2 Move => new(_fingers.Move.X, _fingers.Move.Y);
     /// <summary>The stick pushed to its edge means run.</summary>
-    public bool Sprint => Move.Length() > 0.92f;
+    public bool Sprint => _fingers.Sprint;
     public bool Shooting;
     public bool Crouched, Prone;
     public float RollReady = 1;
@@ -27,10 +28,9 @@ public partial class Touch : Control
     /// <summary>Raised with how far a finger dragged across the aiming side, in screen units.</summary>
     public event Action<Vector2>? Aim;
 
-    private const float StickReach = 82, Dead = 0.12f;
-    private int _stickFinger = -1, _aimFinger = -1;
-    private Vector2 _stickHome, _stickNow;
-    private readonly Dictionary<int, string> _held = new();
+    private const float StickReach = Fingers.StickReach;
+    /// <summary>Which finger is on what. The sums are kept with the rules, where they are tested.</summary>
+    private readonly Fingers _fingers = new();
     private Font _font = null!;
     private Rect2 _safe;
 
@@ -87,61 +87,36 @@ public partial class Touch : Control
         else if (@event is InputEventScreenDrag rawDrag)
         {
             var drag = (InputEventScreenDrag)MakeInputLocal(rawDrag);
-            if (drag.Index == _stickFinger) { _stickNow = drag.Position; Steer(); }
-            else if (drag.Index == _aimFinger) Aim?.Invoke(drag.Relative);
+            if (_fingers.Drag(drag.Index, new System.Numerics.Vector2(drag.Position.X, drag.Position.Y))) Aim?.Invoke(drag.Relative);
+            QueueRedraw();
             GetViewport().SetInputAsHandled();
         }
     }
 
     private void Down(int finger, Vector2 at)
     {
-        foreach (var pad in Pads())
+        var pads = Pads().ConvertAll(pad => new Rules.Pad(pad.Name, pad.Label, new System.Numerics.Vector2(pad.At.X, pad.At.Y), pad.Radius));
+        switch (_fingers.Down(finger, new System.Numerics.Vector2(at.X, at.Y), pads, Size.X))
         {
-            // A little generosity round each button: thumbs are not precise.
-            if (at.DistanceTo(pad.At) > pad.Radius + 14) continue;
-            _held[finger] = pad.Name;
-            switch (pad.Name)
-            {
-                case "fire": Fire?.Invoke(); break;
-                case "roll": Roll?.Invoke(); break;
-                case "crouch": Crouch?.Invoke(); break;
-                case "crawl": Crawl?.Invoke(); break;
-                case "pause": Pause?.Invoke(); break;
-            }
-            QueueRedraw();
-            return;
+            case "fire": Fire?.Invoke(); break;
+            case "roll": Roll?.Invoke(); break;
+            case "crouch": Crouch?.Invoke(); break;
+            case "crawl": Crawl?.Invoke(); break;
+            case "pause": Pause?.Invoke(); break;
         }
-        if (at.X < Size.X * 0.45f && _stickFinger < 0)
-        {
-            // The stick appears wherever the thumb lands.
-            _stickFinger = finger; _stickHome = _stickNow = at; Steer();
-        }
-        else if (at.X >= Size.X * 0.45f && _aimFinger < 0) _aimFinger = finger;
+        QueueRedraw();
     }
 
     private void Up(int finger)
     {
-        _held.Remove(finger);
-        if (finger == _stickFinger) { _stickFinger = -1; Move = Vector2.Zero; }
-        if (finger == _aimFinger) _aimFinger = -1;
-        QueueRedraw();
-    }
-
-    private void Steer()
-    {
-        var pull = _stickNow - _stickHome;
-        // If the thumb drags past the rim, the stick follows it rather than losing it.
-        if (pull.Length() > StickReach) _stickHome = _stickNow - pull.Normalized() * StickReach;
-        var push = (_stickNow - _stickHome) / StickReach;
-        var length = push.Length();
-        Move = length < Dead ? Vector2.Zero : push.Normalized() * Mathf.Min(1, (length - Dead) / (1 - Dead));
+        _fingers.Up(finger);
         QueueRedraw();
     }
 
     /// <summary>Lets go of everything, for when the game pauses or the turn changes hands.</summary>
     public void Release()
     {
-        _stickFinger = _aimFinger = -1; Move = Vector2.Zero; _held.Clear();
+        _fingers.Release();
         QueueRedraw();
     }
 
@@ -160,7 +135,7 @@ public partial class Touch : Control
         var ink = new Color(1, 1, 1, 0.85f);
         foreach (var pad in Pads())
         {
-            var down = _held.ContainsValue(pad.Name);
+            var down = _fingers.Holds(pad.Name);
             var main = pad.Name is "fire" or "roll";
             var tint = pad.Name == "fire" ? Arena.Theirs : Arena.Accent;
             var ready = pad.Name != "roll" || RollReady >= 1;
@@ -173,8 +148,8 @@ public partial class Touch : Control
             DrawString(_font, pad.At + new Vector2(-width / 2, size * 0.36f), pad.Label, HorizontalAlignment.Left, -1, size, ready ? ink : new Color(1, 1, 1, 0.4f));
         }
         // The stick: shown where the thumb is, or as a faint hint where it usually rests.
-        var active = _stickFinger >= 0;
-        var home = active ? _stickHome : new Vector2(_safe.Position.X + 170, _safe.End.Y - 170);
+        var active = _fingers.Steering;
+        var home = active ? new Vector2(_fingers.StickHome.X, _fingers.StickHome.Y) : new Vector2(_safe.Position.X + 170, _safe.End.Y - 170);
         DrawCircle(home, StickReach + 22, new Color(0, 0, 0, active ? 0.34f : 0.18f));
         DrawArc(home, StickReach + 22, 0, Mathf.Tau, 48, new Color(1, 1, 1, active ? 0.5f : 0.22f), 2, true);
         var knob = active ? home + Move * StickReach : home;
