@@ -148,38 +148,75 @@ public sealed class Profile
 
     public string Save() => JsonSerializer.Serialize(this, ProfileJson.Default.Profile);
 
-    /// <summary>Reads a saved profile. Anything unreadable or tampered into nonsense gives a fresh start rather than a crash.</summary>
+    /// <summary>
+    /// Reads a saved profile. Text that is not a save at all gives a fresh start rather than a crash. In text that is one,
+    /// each entry is read on its own, so one that makes no sense is passed over and the rest of the progress is kept.
+    /// </summary>
     public static Profile Load(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return new Profile();
+        var profile = new Profile();
+        if (string.IsNullOrWhiteSpace(text)) return profile;
         try
         {
-            // Some editors put a byte order mark in front of the text when the file is saved by hand.
-            var profile = JsonSerializer.Deserialize(text.TrimStart('\uFEFF'), ProfileJson.Default.Profile) ?? new Profile();
-            profile.Credits = Math.Max(0, profile.Credits);
-            profile.Duels = Math.Max(0, profile.Duels);
-            profile.Wins = Math.Clamp(profile.Wins, 0, profile.Duels);
-            profile.Replays = Math.Clamp(profile.Replays, ReplaysOff, ReplaysAll);
-            profile.Opponent = Math.Clamp(profile.Opponent, 0, OpponentTop);
-            profile.Fighter = Math.Clamp(profile.Fighter, 0, FighterTop);
-            profile.Guns ??= new();
-            profile.Skills ??= new();
-            foreach (var gun in profile.Guns.Keys.ToList())
+            // Some editors put a byte order mark in front of the text when the file is saved by hand, and a hand leaves commas and notes.
+            using var saved = JsonDocument.Parse(text.TrimStart('\uFEFF'), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            if (saved.RootElement.ValueKind != JsonValueKind.Object) return profile;
+            foreach (var entry in saved.RootElement.EnumerateObject())
             {
-                if (Weapon.All.All(w => w.Id != gun)) profile.Guns.Remove(gun);
-                else profile.Guns[gun] = Math.Clamp(profile.Guns[gun], 0, Weapon.TopLevel);
+                var value = entry.Value;
+                switch (entry.Name)
+                {
+                    case nameof(Credits): profile.Credits = Whole(value) ?? profile.Credits; break;
+                    case nameof(Wins): profile.Wins = Whole(value) ?? profile.Wins; break;
+                    case nameof(Duels): profile.Duels = Whole(value) ?? profile.Duels; break;
+                    case nameof(Replays): profile.Replays = Whole(value) ?? profile.Replays; break;
+                    case nameof(Opponent): profile.Opponent = Whole(value) ?? profile.Opponent; break;
+                    case nameof(Fighter): profile.Fighter = Whole(value) ?? profile.Fighter; break;
+                    case nameof(Equipped): if (value.ValueKind == JsonValueKind.String) profile.Equipped = value.GetString()!; break;
+                    case nameof(Guns): profile.Guns = Levels(value); break;
+                    case nameof(Skills): profile.Skills = Levels(value); break;
+                }
             }
-            profile.Guns.TryAdd("service", 0);
-            foreach (var name in profile.Skills.Keys.ToList())
-            {
-                // Only the exact names count, so a number in place of a name is no skill either.
-                if (Enum.TryParse<Skill>(name, out var skill) && skill.ToString() == name) profile.Skills[name] = Math.Clamp(profile.Skills[name], 0, Top(skill));
-                else profile.Skills.Remove(name);
-            }
-            if (profile.Equipped is null || !profile.Owns(profile.Equipped)) profile.Equipped = "service";
-            return profile;
         }
         catch (JsonException) { return new Profile(); }
+
+        profile.Credits = Math.Max(0, profile.Credits);
+        profile.Duels = Math.Max(0, profile.Duels);
+        profile.Wins = Math.Clamp(profile.Wins, 0, profile.Duels);
+        profile.Replays = Math.Clamp(profile.Replays, ReplaysOff, ReplaysAll);
+        profile.Opponent = Math.Clamp(profile.Opponent, 0, OpponentTop);
+        profile.Fighter = Math.Clamp(profile.Fighter, 0, FighterTop);
+        foreach (var gun in profile.Guns.Keys.ToList())
+        {
+            if (Weapon.All.All(w => w.Id != gun)) profile.Guns.Remove(gun);
+            else profile.Guns[gun] = Math.Clamp(profile.Guns[gun], 0, Weapon.TopLevel);
+        }
+        profile.Guns.TryAdd("service", 0);
+        foreach (var name in profile.Skills.Keys.ToList())
+        {
+            // Only the exact names count, so a number in place of a name is no skill either.
+            if (Enum.TryParse<Skill>(name, out var skill) && skill.ToString() == name) profile.Skills[name] = Math.Clamp(profile.Skills[name], 0, Top(skill));
+            else profile.Skills.Remove(name);
+        }
+        if (!profile.Owns(profile.Equipped)) profile.Equipped = "service";
+        return profile;
+    }
+
+    /// <summary>A whole number from a save: fractions are dropped and a number too large to hold becomes the largest there is. Null if it is no number.</summary>
+    private static int? Whole(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Number) return null;
+        if (value.TryGetInt32(out var whole)) return whole;
+        return value.TryGetDouble(out var number) && !double.IsNaN(number) ? (int)Math.Clamp(Math.Truncate(number), int.MinValue, int.MaxValue) : null;
+    }
+
+    /// <summary>The names and levels in one part of a save, leaving out any entry whose level is not a number.</summary>
+    private static Dictionary<string, int> Levels(JsonElement value)
+    {
+        var levels = new Dictionary<string, int>();
+        if (value.ValueKind != JsonValueKind.Object) return levels;
+        foreach (var entry in value.EnumerateObject()) if (Whole(entry.Value) is { } level) levels[entry.Name] = level;
+        return levels;
     }
 }
 

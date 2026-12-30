@@ -660,6 +660,35 @@ var tests = new List<(string Name, Action Run)>
         Same(Profile.OpponentTop, edited.Opponent); Same(0, edited.Fighter);
         Same(0, Profile.Load("{\"Opponent\":-1,\"Fighter\":7}").Opponent); Same(Profile.FighterTop, Profile.Load("{\"Fighter\":7}").Fighter);
     }),
+    ("one unreadable entry in an edited save does not cost the rest of it", () =>
+    {
+        var q = Profile.Load("{\"Credits\":5000,\"Wins\":\"many\",\"Duels\":7,\"Equipped\":3,\"Guns\":{\"service\":\"x\",\"compact\":2,\"magnum\":null},\"Skills\":{\"Focus\":true,\"Stamina\":4,\"Armour\":[1]}}");
+        Same(5000, q.Credits); Same(7, q.Duels); Same(0, q.Wins); Same("service", q.Equipped);
+        Same(2, q.GunLevel("compact")); True(!q.Owns("magnum")); Same(0, q.GunLevel("service"));
+        Same(4, q.Level(Skill.Stamina)); Same(0, q.Level(Skill.Focus)); Same(0, q.Level(Skill.Armour));
+        // The wrong kind of thing where the guns or the skills should be is the same as none.
+        q = Profile.Load("{\"Credits\":900,\"Guns\":\"all of them\",\"Skills\":7,\"Replays\":\"off\"}");
+        Same(900, q.Credits); Same(1, q.Guns.Count); Same(0, q.Skills.Count); Same(Profile.ReplaysAll, q.Replays);
+    }),
+    ("numbers written with a fraction, or too large to hold, are still numbers", () =>
+    {
+        var q = Profile.Load("{\"Credits\":1250.0,\"Duels\":1e20,\"Wins\":3.9,\"Guns\":{\"compact\":1.0},\"Skills\":{\"Focus\":99999999999}}");
+        Same(1250, q.Credits); Same(int.MaxValue, q.Duels); Same(3, q.Wins); Same(1, q.GunLevel("compact")); Same(Profile.SkillTop, q.Level(Skill.Focus));
+        Same(0, Profile.Load("{\"Credits\":-1e30}").Credits);
+    }),
+    ("a hand edit that leaves a trailing comma or a comment still loads", () =>
+    {
+        var q = Profile.Load("{\n  // topped up\n  \"Credits\": 700,\n  \"Guns\": { \"compact\": 1, },\n}");
+        Same(700, q.Credits); Same(1, q.GunLevel("compact"));
+    }),
+    ("a save that is some other kind of text gives a fresh start", () =>
+    {
+        foreach (var text in new[] { "[1,2,3]", "7", "\"profile\"", "null", "{\"Credits\":500", "{\"Credits\":500}{\"Credits\":900}", "\0\0\0\0" })
+        {
+            var q = Profile.Load(text);
+            Same(0, q.Credits); Same("service", q.Equipped); True(q.Owns("service")); Same(1, q.Guns.Count);
+        }
+    }),
 };
 
 var failed = 0;
