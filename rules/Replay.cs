@@ -165,7 +165,7 @@ public sealed class Recorder
     private const int ShotsKept = 8;
     private readonly Frame[] _frames;
     private readonly List<Shot> _shots = new();
-    private int _start, _nextId = 1;
+    private int _start, _nextId = 1, _settled;
 
     public Recorder(int frames = 240)
     {
@@ -177,7 +177,7 @@ public sealed class Recorder
     public int Count { get; private set; }
     public Frame this[int index] => _frames[(_start + index) % _frames.Length];
 
-    public void Clear() { Count = 0; _start = 0; _shots.Clear(); }
+    public void Clear() { Count = 0; _start = 0; _shots.Clear(); _settled = 0; }
 
     public void Add(in Frame frame)
     {
@@ -200,15 +200,19 @@ public sealed class Recorder
         if (index < 0 || outcome == Outcome.Flying) return;
         var shot = _shots[index];
         _shots[index] = shot with { Outcome = outcome, End = at, Normal = normal, Struck = struck, EndTime = shot.Time + Vector3.Distance(shot.Muzzle, at) / shot.Speed };
+        _settled = id;
     }
 
     public Shot? Find(int id) => _shots.Find(s => s.Id == id);
 
-    /// <summary>The bullet that has just settled something: the last to land, if it landed within <paramref name="within"/> seconds of now.</summary>
+    /// <summary>
+    /// The bullet that has just settled something: the last one reported to have landed, if it landed within
+    /// <paramref name="within"/> seconds of now. Two bullets can stop in the same tick, and the game asks the moment
+    /// one of them ends the turn, so it is the order of the reports that tells which one that was, not the landing times.
+    /// </summary>
     public Shot? Latest(float now, float within)
     {
-        Shot? latest = null;
-        foreach (var shot in _shots) if (shot.Landed && (latest == null || shot.EndTime >= latest.EndTime)) latest = shot;
+        var latest = Find(_settled);
         return latest != null && now - latest.EndTime <= within ? latest : null;
     }
 

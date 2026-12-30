@@ -748,6 +748,21 @@ var tests = new List<(string Name, Action Run)>
             True(new Profile().Reward(false, 2, level) < Weapon.Find("match").Price);
         }
     }),
+    ("when two bullets stop in the same tick, the one that stopped last in the game is the one that settled it", () =>
+    {
+        var r = new Recorder();
+        // The first is fired early at the far target. The second is fired late and stops in cover close by, a shade later.
+        var far = r.Fire(Side.Left, 1.0f, new Vector3(-7.5f, 1, 0), Vector3.UnitX, 60);
+        var near = r.Fire(Side.Left, 1.2f, new Vector3(-7.5f, 1, 0), Vector3.UnitX, 60);
+        // The game works through its bullets newest first, so the hit is reported after the miss although it struck before it.
+        r.Land(near, new Vector3(-3.9f, 1, 0), -Vector3.UnitX, Outcome.Cover, 2);
+        r.Land(far, new Vector3(7.2f, 1, 0), -Vector3.UnitX, Outcome.Hit);
+        True(r.Find(near)!.EndTime > r.Find(far)!.EndTime);
+        Same(far, r.Latest(1.27f, 0.05f)!.Id);
+        // A new round starts with nothing settled.
+        r.Clear();
+        True(r.Latest(1.27f, 0.05f) == null);
+    }),
 };
 
 var failed = 0;
