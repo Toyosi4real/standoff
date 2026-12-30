@@ -94,7 +94,15 @@ runs the rules tests. And
 godot --headless --path . -- --sim
 ```
 
-plays a whole match, computer against computer, at eight times speed with nothing drawn, and prints the result. It is a quick way to see that a full match still runs from the first countdown to the last hit. Add `--level=0`, `--level=1` or `--level=2` to choose how good the two computer players are, from Rookie to Deadeye; without it they are Marksmen.
+plays a whole match, computer against computer, at eight times speed with nothing drawn, and prints the result. It is a quick way to see that a full match still runs from the first countdown to the last hit. Add `--level=0`, `--level=1` or `--level=2` to choose how good the two computer players are, from Rookie to Deadeye; without it they are Marksmen. Both carry what the opponent carries at that level, whatever is in the save file.
+
+The match begins by printing `SEED` and a number. Every choice the two computer players make follows from it, so
+
+```bash
+godot --headless --path . -- --sim --seed=2606627627
+```
+
+plays that same match again, line for line, on the same machine and build. It is how a match that went wrong is looked at a second time.
 
 ## Limits
 

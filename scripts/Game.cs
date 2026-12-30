@@ -52,6 +52,7 @@ public partial class Game : Node3D
     private string _shots = "", _pose = "";
     private float _shotClock;
     private int _shotCount, _frames = 13;
+    private ulong _seed;
 
     public override void _Ready()
     {
@@ -96,6 +97,13 @@ public partial class Game : Node3D
         {
             if (argument == "--sim") _simulated = true;
             if (argument.StartsWith("--level=")) _hud.Level = Mathf.Clamp(argument[8..].ToInt(), 0, 2);
+            if (argument.StartsWith("--seed=") && (!ulong.TryParse(argument[7..], out _seed) || _seed == 0))
+            {
+                // A seed that cannot be read would quietly play some other match than the one asked for.
+                GD.PrintErr($"{argument} is not a seed. Give a whole number above zero, such as --seed=7.");
+                GetTree().Quit(2);
+                return;
+            }
             if (argument.StartsWith("--shots=")) { _shots = argument[8..]; _watching = true; }
             if (argument == "--menu") _watching = false;
             // Lets the phone controls be tried on a computer, with the mouse standing in for a finger.
@@ -134,7 +142,8 @@ public partial class Game : Node3D
                 FighterName = cast[i].Name, Female = cast[i].Female, Trim = i == 0 ? Arena.Mine : Arena.Theirs,
                 Shirt = i == 0 ? new Color(0.2f, 0.23f, 0.15f) : new Color(0.46f, 0.39f, 0.27f),
                 Trousers = i == 0 ? new Color(0.1f, 0.1f, 0.1f) : new Color(0.2f, 0.2f, 0.19f),
-                Kit = i == 0 ? (_trailer ? Loadout.Build(Weapon.Find("match"), 3, 3, 5, 5, 5) : Profile.Loadout()) : rival,
+                // With nothing drawn both sides are the computer, so both carry what the computer carries at that level.
+                Kit = i == 0 ? (_trailer ? Loadout.Build(Weapon.Find("match"), 3, 3, 5, 5, 5) : _simulated ? rival : Profile.Loadout()) : rival,
             };
             _world.AddChild(fighter);
             _fighters[i] = fighter;
@@ -196,8 +205,12 @@ public partial class Game : Node3D
         _bullets.Clear();
         Cast(_hud.Pick);
         var level = Bot.Levels[_hud.Level];
-        _bots[0] = _simulated || _watching ? new Bot(level, Side.Left) : null;
-        _bots[1] = new Bot(level, Side.Right);
+        // A match with nothing drawn says which seed it was played from, so that the same match can be played again.
+        if (_simulated && _seed == 0) _seed = (ulong)GD.Randi() + 1;
+        if (_simulated) GD.Print($"SEED {_seed}");
+        if (_seed != 0) GD.Seed(_seed);
+        _bots[0] = _simulated || _watching ? new Bot(level, Side.Left, _seed == 0 ? 0 : _seed * 2 + 1) : null;
+        _bots[1] = new Bot(level, Side.Right, _seed == 0 ? 0 : _seed * 2 + 2);
         _duel = new Duel();
         _duel.Changed += Changed;
         _hud.Duel = _duel; _hud.Screen = Screen.Play; _hud.Refresh();
