@@ -50,7 +50,7 @@ public partial class Hud : Control
         _menu = Column(0.5f, 230);
         _menu.AddChild(Heading("OPPONENT"));
         var levels = Row();
-        for (var i = 0; i < 3; i++) { var n = i; _levels[i] = Plain(Bot.Levels[i].Name, () => { Level = n; Profile.Opponent = n; Kept?.Invoke(); Refresh(); }); levels.AddChild(_levels[i]); }
+        for (var i = 0; i < 3; i++) { var n = i; _levels[i] = Plain(Bot.Levels[i].Name, () => { Level = n; Profile.Opponent = n; Refresh(); Changed?.Invoke(); }); levels.AddChild(_levels[i]); }
         _menu.AddChild(levels);
         _menu.AddChild(Heading("YOUR FIGHTER"));
         var picks = Row();
