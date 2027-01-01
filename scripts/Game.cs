@@ -207,8 +207,23 @@ public partial class Game : Node3D
 
     public override void _Notification(int what)
     {
-        // The back button on Android, and switching away from the game, both pause it.
-        if (what == NotificationWMGoBackRequest || what == NotificationApplicationFocusOut) { if (_hud?.Screen == Screen.Play && !_simulated && !_watching) Pause(true); }
+        if (_hud == null || _simulated || _watching) return;
+        // Switching away from the game pauses it.
+        if (what == NotificationApplicationFocusOut && _hud.Screen == Screen.Play) Pause(true);
+        // The back button on Android goes a step back like Esc, and from the menu, where there is no further back to go, it leaves.
+        if (what == NotificationWMGoBackRequest) { if (_hud.Screen == Screen.Menu) GetTree().Quit(); else Back(); }
+    }
+
+    /// <summary>One step back from wherever this is: out of play to the pause screen and in again, and from the other screens to the menu.</summary>
+    private void Back()
+    {
+        switch (_hud.Screen)
+        {
+            case Screen.Play: Pause(true); break;
+            case Screen.Paused: Pause(false); break;
+            case Screen.Armoury: _hud.Screen = Screen.Menu; _hud.Refresh(); break;
+            case Screen.Over: ToMenu(); break;
+        }
     }
 
     private static Vector3 Home(Side side) => new(side == Side.Left ? -7.5f : 7.5f, 0, 0);
@@ -337,9 +352,7 @@ public partial class Game : Node3D
         {
             switch (key.PhysicalKeycode)
             {
-                case Key.Escape:
-                    if (_hud.Screen == Screen.Play) Pause(true); else if (_hud.Screen == Screen.Paused) Pause(false);
-                    break;
+                case Key.Escape: Back(); break;
                 // The keys for the body are orders only while the duel is running. Pressed on the pause screen or a menu
                 // they would otherwise wait there, and be carried out the moment play went on.
                 case Key.Space when _hud.Screen == Screen.Play: _rollKey = true; break;

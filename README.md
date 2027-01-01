@@ -56,7 +56,8 @@ To build for Android or iPhone, use Godot's Project, Export menu. That needs God
 | Crawl | X or Z | CRAWL |
 | Aim | Mouse | Drag on the right half |
 | Fire | Click | FIRE |
-| Pause | Esc | Pause button, or Back on Android |
+| Pause, and play on | Esc | Pause button, or Back on Android |
+| Back to the menu from the armoury or a result | Esc | Back, or Back to the menu |
 | Start, or play again | Enter | Start the duel, Play again |
 
 ## How it is put together
