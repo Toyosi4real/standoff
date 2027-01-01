@@ -80,6 +80,13 @@ public sealed class Profile
     public int Replays { get; set; } = ReplaysAll;
     public const int ReplaysOff = 0, ReplaysHits = 1, ReplaysAll = 2;
 
+    /// <summary>How loud the game is: silent, quiet or full.</summary>
+    public int Sound { get; set; } = SoundFull;
+    public const int SoundOff = 0, SoundQuiet = 1, SoundFull = 2;
+    [JsonIgnore] public string SoundLabel => Sound switch { SoundOff => "Sound: off", SoundQuiet => "Sound: quiet", _ => "Sound: on" };
+    /// <summary>Moves the setting on to its next choice.</summary>
+    public void NextSound() => Sound = Sound <= SoundOff ? SoundFull : Sound - 1;
+
     /// <summary>The opponent last chosen on the menu, from the easiest at 0 to the hardest at <see cref="OpponentTop"/>.</summary>
     public int Opponent { get; set; } = 1;
     /// <summary>Which of the fighters the player last chose to play as.</summary>
@@ -182,6 +189,7 @@ public sealed class Profile
                     case nameof(Wins): profile.Wins = Whole(value) ?? profile.Wins; break;
                     case nameof(Duels): profile.Duels = Whole(value) ?? profile.Duels; break;
                     case nameof(Replays): profile.Replays = Whole(value) ?? profile.Replays; break;
+                    case nameof(Sound): profile.Sound = Whole(value) ?? profile.Sound; break;
                     case nameof(Opponent): profile.Opponent = Whole(value) ?? profile.Opponent; break;
                     case nameof(Fighter): profile.Fighter = Whole(value) ?? profile.Fighter; break;
                     case nameof(Equipped): if (value.ValueKind == JsonValueKind.String) profile.Equipped = value.GetString()!; break;
@@ -197,6 +205,7 @@ public sealed class Profile
         profile.Duels = Math.Max(0, profile.Duels);
         profile.Wins = Math.Clamp(profile.Wins, 0, profile.Duels);
         profile.Replays = Math.Clamp(profile.Replays, ReplaysOff, ReplaysAll);
+        profile.Sound = Math.Clamp(profile.Sound, SoundOff, SoundFull);
         profile.Opponent = Math.Clamp(profile.Opponent, 0, OpponentTop);
         profile.Fighter = Math.Clamp(profile.Fighter, 0, FighterTop);
         foreach (var gun in profile.Guns.Keys.ToList())

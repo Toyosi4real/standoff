@@ -83,7 +83,7 @@ public partial class Game : Node3D
         _touch.Pause += () => Pause(true);
         _touch.Aim += drag => Turn(drag * TouchSpeed);
         _touch.Tap += () => _show?.Timeline.Skip();
-        _hud.Kept += Save;
+        _hud.Kept += () => { Save(); Hush(); };
         _hud.Pressed += () => _sfx.Play("click", -6);
         _hud.Changed += () => { Save(); if (_hud.Screen is Screen.Menu or Screen.Armoury) Cast(_hud.Pick); };
         _touching = DisplayServer.IsTouchscreenAvailable();
@@ -135,6 +135,7 @@ public partial class Game : Node3D
         _hud.Refresh();
         _camera.PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off;
         if (_trailer) { Roll(); return; }
+        Hush();
         if (_simulated || _watching) Begin();
     }
 
@@ -179,6 +180,13 @@ public partial class Game : Node3D
         var profile = Profile.Load(file?.GetAsText(), out var readable);
         _unreadable = !readable;
         return profile;
+    }
+
+    /// <summary>Sets the volume of everything to the player's choice. The trailer is always recorded at full volume.</summary>
+    private void Hush()
+    {
+        AudioServer.SetBusMute(0, Profile.Sound == Profile.SoundOff);
+        AudioServer.SetBusVolumeDb(0, Profile.Sound == Profile.SoundQuiet ? -14 : 0);
     }
 
     private void Save()

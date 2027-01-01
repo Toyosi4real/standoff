@@ -299,6 +299,16 @@ var tests = new List<(string Name, Action Run)>
         q.NextReplays();
         Same(Profile.ReplaysAll, q.Replays);
     }),
+    ("the sound goes from on to quiet to off and round again, and the choice survives saving", () =>
+    {
+        var q = new Profile();
+        Same("Sound: on", q.SoundLabel);
+        q.NextSound(); Same("Sound: quiet", Profile.Load(q.Save()).SoundLabel);
+        q.NextSound(); Same("Sound: off", Profile.Load(q.Save()).SoundLabel);
+        q.NextSound(); Same(Profile.SoundFull, q.Sound);
+        // A save from before there was a choice has the sound on, and a nonsense one is brought into range.
+        Same(Profile.SoundFull, Profile.Load("{\"Credits\":5}").Sound); Same(Profile.SoundFull, Profile.Load("{\"Sound\":40}").Sound); Same(Profile.SoundOff, Profile.Load("{\"Sound\":-1}").Sound);
+    }),
     ("a save from before replays, or with a nonsense setting, still loads", () =>
     {
         Same(Profile.ReplaysAll, Profile.Load("{\"Credits\":5}").Replays);

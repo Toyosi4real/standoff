@@ -36,7 +36,7 @@ public partial class Hud : Control
     private VBoxContainer _menu = null!, _pause = null!, _over = null!;
     private Control _armoury = null!;
     private VBoxContainer _guns = null!, _skills = null!;
-    private readonly Button[] _levels = new Button[3], _picks = new Button[2], _replays = new Button[2];
+    private readonly Button[] _levels = new Button[3], _picks = new Button[2], _replays = new Button[2], _sounds = new Button[2];
     private float _time;
     /// <summary>The button the keyboard lands on first on each screen.</summary>
     private Button _start = null!, _resume = null!, _again = null!, _back = null!;
@@ -66,15 +66,17 @@ public partial class Hud : Control
         _menu.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
         _menu.AddChild(_start = Main("Start the duel", () => Start?.Invoke()));
         _menu.AddChild(Plain("Armoury and training", () => { Screen = Screen.Armoury; Refresh(); }));
-        // The one setting shares a row with Quit, so the menu stays as tall as it was.
+        // The settings share a row with Quit, so the menu stays as tall as it was.
         var last = Row();
         last.AddChild(_replays[0] = Plain("", NextReplays));
+        last.AddChild(_sounds[0] = Plain("", NextSound));
         if (!OS.HasFeature("mobile")) last.AddChild(Plain("Quit", () => Quit?.Invoke()));
         _menu.AddChild(last);
 
         _pause = Column(0.5f, 200);
         _pause.AddChild(_resume = Main("Resume", () => Resume?.Invoke()));
         _pause.AddChild(_replays[1] = Plain("", NextReplays));
+        _pause.AddChild(_sounds[1] = Plain("", NextSound));
         _pause.AddChild(Plain("Leave the match", () => Leave?.Invoke()));
 
         _over = Column(0.62f, 200);
@@ -238,6 +240,13 @@ public partial class Hud : Control
         Refresh();
     }
 
+    private void NextSound()
+    {
+        Profile.NextSound();
+        Kept?.Invoke();
+        Refresh();
+    }
+
     private void Do(bool changed)
     {
         if (changed) Changed?.Invoke();
@@ -250,6 +259,7 @@ public partial class Hud : Control
         for (var i = 0; i < 3; i++) Paint(_levels[i], i == Level ? new Color(Arena.Accent, 0.22f) : new Color(0, 0, 0, 0.45f), i == Level ? Arena.Accent : Ink, i == Level ? Arena.Accent : new Color(1, 1, 1, 0.22f));
         for (var i = 0; i < 2; i++) Paint(_picks[i], i == Pick ? new Color(Arena.Accent, 0.22f) : new Color(0, 0, 0, 0.45f), i == Pick ? Arena.Accent : Ink, i == Pick ? Arena.Accent : new Color(1, 1, 1, 0.22f));
         foreach (var button in _replays) button.Text = Profile.ReplaysLabel;
+        foreach (var button in _sounds) button.Text = Profile.SoundLabel;
         _menu.Visible = Screen == Screen.Menu; _pause.Visible = Screen == Screen.Paused; _over.Visible = Screen == Screen.Over; _armoury.Visible = Screen == Screen.Armoury;
         if (Screen == Screen.Armoury) Stock();
         // Someone working the menus from the keyboard is put on the next screen's first button, not left nowhere.
