@@ -348,8 +348,10 @@ public partial class Fighter : CharacterBody3D
     public Vector3 Eyes => GlobalPosition + new Vector3(0, Stance switch { Stance.Crouch => 1.0f, Stance.Prone => 0.35f, _ => 1.62f }, 0);
     /// <summary>The middle of what can be hit.</summary>
     public Vector3 Centre => GlobalPosition + new Vector3(0, Rolling ? 0.45f : Stance switch { Stance.Crouch => 0.6f, Stance.Prone => 0.2f, _ => 1.05f }, 0);
+    /// <summary>Where the arm holding the gun begins. It is always inside the body, and so never inside cover.</summary>
+    public Vector3 Shoulder => GlobalPosition + new Vector3(0, 1.42f, 0);
     /// <summary>Where a shot starts and which way it goes. Taken from the aim, not from the hand, so it is exact.</summary>
-    public Vector3 AimOrigin => GlobalPosition + new Vector3(0, 1.42f, 0) + AimDirection * 0.55f;
+    public Vector3 AimOrigin => Shoulder + AimDirection * 0.55f;
     public Vector3 AimDirection
     {
         get

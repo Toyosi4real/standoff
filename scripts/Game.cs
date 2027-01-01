@@ -538,13 +538,18 @@ public partial class Game : Node3D
             if (!laser.On || me == null) continue;
             var exclude = new Godot.Collections.Array<Rid> { me.HurtRid };
             // First where the aim lands, then the line from the muzzle to that point.
-            var far = me.AimOrigin + me.AimDirection * 80;
-            var aim = PhysicsRayQueryParameters3D.Create(me.AimOrigin, far, ShotMask);
+            // Looked for from the shoulder: with the arm pushed into the back of a crate, a line begun at the gun would
+            // start inside the crate and go through it.
+            var forward = me.AimDirection;
+            var far = me.Shoulder + forward * 80;
+            var aim = PhysicsRayQueryParameters3D.Create(me.Shoulder, far, ShotMask);
             aim.CollideWithAreas = true; aim.Exclude = exclude;
             var found = space.IntersectRay(aim);
             var target = found.Count > 0 ? found["position"].AsVector3() : far;
             laser.From = me.Muzzle.GlobalPosition;
             laser.Direction = (target - laser.From).Normalized();
+            // Something nearer than the muzzle would turn that line back on the shooter. The shot then starts just short of it.
+            if ((target - laser.From).Dot(forward) < 0.1f) { laser.From = target - forward * 0.05f; laser.Direction = forward; }
             var lens = laser.Lens = me.Lens.GlobalPosition;
             var line = PhysicsRayQueryParameters3D.Create(laser.From, laser.From + laser.Direction * 80, ShotMask);
             line.CollideWithAreas = true; line.Exclude = exclude;
@@ -588,7 +593,7 @@ public partial class Game : Node3D
     {
         var me = Of(side); var foe = Of(Duel.Other(side));
         var sight = new Sight { Covers = _arena.Covers, LaserMiss = 99, FoeCharging = _charge[(int)Duel.Other(side)] > 0 };
-        var query = PhysicsRayQueryParameters3D.Create(me.AimOrigin, foe.Centre, ShotMask);
+        var query = PhysicsRayQueryParameters3D.Create(me.Shoulder, foe.Centre, ShotMask);
         query.CollideWithAreas = true;
         query.Exclude = new Godot.Collections.Array<Rid> { me.HurtRid };
         var found = GetWorld3D().DirectSpaceState.IntersectRay(query);
