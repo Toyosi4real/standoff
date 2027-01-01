@@ -587,6 +587,17 @@ var tests = new List<(string Name, Action Run)>
         f.Drag(0, new V2(300 + Fingers.StickReach, 500));
         Near(1, f.Move.X); Near(0, f.Move.Y);
     }),
+    ("a gamepad's stick at rest is still, even when it does not come back quite to the middle", () =>
+    {
+        Same(V2.Zero, Stick.Shape(V2.Zero, 0.2f)); Same(V2.Zero, Stick.Shape(new V2(0.14f, -0.14f), 0.2f)); Same(V2.Zero, Stick.Aim(new V2(0, 0.2f), 0.2f));
+        // Just past the dead middle it starts from nothing, with no jump.
+        True(Stick.Shape(new V2(0.21f, 0), 0.2f).X is > 0 and < 0.02f);
+        // A corner past full is full and no more, and keeps its direction.
+        var corner = Stick.Shape(new V2(1, -1), 0.2f);
+        Near(1, corner.Length()); Near(-corner.X, corner.Y);
+        // Aim is finer in the middle and the same at the rim.
+        Near(0.25f, Stick.Aim(new V2(0.6f, 0), 0.2f).X); Near(-1, Stick.Aim(new V2(-1, 0), 0.2f).X);
+    }),
     ("the stick means run only near its rim", () =>
     {
         var f = new Fingers();

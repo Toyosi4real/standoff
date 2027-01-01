@@ -87,8 +87,27 @@ public sealed class Fingers
         var pull = _now - _home;
         // If the thumb drags past the rim, the stick follows it rather than losing it.
         if (pull.Length() > StickReach) _home = _now - Vector2.Normalize(pull) * StickReach;
-        var push = (_now - _home) / StickReach;
+        Move = Stick.Shape((_now - _home) / StickReach, Dead);
+    }
+}
+
+/// <summary>The sums for any stick, on the glass or on a gamepad.</summary>
+public static class Stick
+{
+    /// <summary>
+    /// Ignores the middle of a stick's travel and runs the rest from nothing to full, the same in every direction. A stick
+    /// that reports more than full, as worn ones do in the corners, gives full.
+    /// </summary>
+    public static Vector2 Shape(Vector2 push, float dead)
+    {
         var length = push.Length();
-        Move = length < Dead ? Vector2.Zero : push / length * MathF.Min(1, (length - Dead) / (1 - Dead));
+        return length <= dead ? Vector2.Zero : push / length * MathF.Min(1, (length - dead) / (1 - dead));
+    }
+
+    /// <summary>A stick turned into aim: gentle near the middle for the last few centimetres, quick at the rim for crossing the yard.</summary>
+    public static Vector2 Aim(Vector2 push, float dead)
+    {
+        var shaped = Shape(push, dead);
+        return shaped * shaped.Length();
     }
 }

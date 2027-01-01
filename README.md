@@ -49,19 +49,21 @@ To build for Android or iPhone, use Godot's Project, Export menu. That needs God
 
 ## Controls
 
-| | Computer | Phone |
-| --- | --- | --- |
-| Move | W A S D or the arrow keys | Left thumb stick |
-| Sprint | Shift | Push the stick to its rim |
-| Roll | Space | ROLL |
-| Crouch | C | CROUCH |
-| Crawl | X or Z | CRAWL |
-| Aim | Mouse | Drag on the right half |
-| Fire | Click | FIRE |
-| Pause, and play on | Esc | Pause button, or Back on Android |
-| Back to the menu from the armoury or a result | Esc | Back, or Back to the menu |
-| Start, or play again | Enter | Start the duel, Play again |
-| Work the menus | Mouse, or Tab and the arrow keys with Enter | Tap |
+| | Computer | Phone | Gamepad |
+| --- | --- | --- | --- |
+| Move | W A S D or the arrow keys | Left thumb stick | Left stick |
+| Sprint | Shift | Push the stick to its rim | Left trigger |
+| Roll | Space | ROLL | A |
+| Crouch | C | CROUCH | B |
+| Crawl | X or Z | CRAWL | X |
+| Aim | Mouse | Drag on the right half | Right stick |
+| Fire | Click | FIRE | Right trigger |
+| Pause, and play on | Esc | Pause button, or Back on Android | Start |
+| Back to the menu from the armoury or a result | Esc | Back, or Back to the menu | Start, or B |
+| Start, or play again | Enter | Start the duel, Play again | Play again, with A |
+| Work the menus | Mouse, or Tab and the arrow keys with Enter | Tap | Stick or cross, with A |
+
+The gamepad's buttons are named as on an Xbox pad. On others they are the ones in the same places.
 
 ## How it is put together
 

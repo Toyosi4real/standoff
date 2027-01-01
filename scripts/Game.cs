@@ -39,6 +39,9 @@ public partial class Game : Node3D
     private const string SavePath = "user://profile.json", FreshPath = "user://profile.new.json", DamagedPath = "user://profile.damaged.json";
     private bool _unreadable;
     private const float TouchSpeed = 0.0034f;
+    /// <summary>How fast a gamepad's stick turns the aim at its rim, in radians a second, and the part of its middle that is ignored.</summary>
+    private const float PadSpeed = 1.5f, PadDead = 0.2f;
+    private bool _trigger;
     private Sfx _sfx = null!;
     private Camera3D _camera = null!;
     private readonly Fighter?[] _fighters = new Fighter?[2];
@@ -87,6 +90,9 @@ public partial class Game : Node3D
         _hud.Pressed += () => _sfx.Play("click", -6);
         _hud.Changed += () => { Save(); if (_hud.Screen is Screen.Menu or Screen.Armoury) Cast(_hud.Pick); };
         _touching = DisplayServer.IsTouchscreenAvailable();
+        Input.JoyConnectionChanged += Unplugged;
+        // Godot lets a gamepad move about the menus but has no button of its own for pressing what it is on.
+        InputMap.ActionAddEvent("ui_accept", new InputEventJoypadButton { ButtonIndex = JoyButton.A, Device = -1 });
         _hud.Start += Begin;
         _hud.Resume += () => Pause(false);
         _hud.Leave += ToMenu;
@@ -347,10 +353,10 @@ public partial class Game : Node3D
         if (_show != null && _hud.Screen == Screen.Play)
         {
             // Anything pressed during a replay skips it, and is not also taken as an order. Esc still pauses.
-            var escape = @event is InputEventKey { PhysicalKeycode: Key.Escape };
+            var escape = @event is InputEventKey { PhysicalKeycode: Key.Escape } or InputEventJoypadButton { ButtonIndex: JoyButton.Start };
             if (!escape)
             {
-                if (@event is InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true } or InputEventScreenTouch { Pressed: true })
+                if (@event is InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true } or InputEventScreenTouch { Pressed: true } or InputEventJoypadButton { Pressed: true })
                 {
                     _show.Timeline.Skip();
                     GetViewport().SetInputAsHandled();
@@ -358,6 +364,7 @@ public partial class Game : Node3D
                 return;
             }
         }
+        if (@event is InputEventJoypadButton { Pressed: true } pad) Press(pad.ButtonIndex);
         if (@event is InputEventKey { Pressed: true, Echo: false } key)
         {
             switch (key.PhysicalKeycode)
@@ -383,6 +390,51 @@ public partial class Game : Node3D
         }
     }
 
+    /// <summary>A gamepad that goes away, or whose battery runs out, lets go of everything and pauses the game.</summary>
+    private void Unplugged(long device, bool connected)
+    {
+        if (connected) return;
+        System.Array.Clear(_axes);
+        if (_hud.Screen == Screen.Play && !_simulated && !_watching) Pause(true);
+    }
+
+    public override void _ExitTree() => Input.JoyConnectionChanged -= Unplugged;
+
+    /// <summary>A button on a gamepad. In the menus the stick and the cross move about and A presses, as the arrow keys and Enter do.</summary>
+    private void Press(JoyButton button)
+    {
+        if (button == JoyButton.Start || (button == JoyButton.B && _hud.Screen != Screen.Play)) { Back(); return; }
+        if (button == JoyButton.A && _hud.Screen is Screen.Menu or Screen.Over && GetViewport().GuiGetFocusOwner() == null) { Begin(); return; }
+        if (_hud.Screen != Screen.Play) return;
+        switch (button)
+        {
+            case JoyButton.A: _rollKey = true; break;
+            case JoyButton.B: _crouch = !_crouch; _prone = false; break;
+            case JoyButton.X: _prone = !_prone; _crouch = false; break;
+        }
+    }
+
+    /// <summary>Where each stick and trigger was last reported to be. Followed on every screen, so one let go on a menu is not still pushed in play.</summary>
+    private readonly float[] _axes = new float[(int)JoyAxis.Max];
+
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is InputEventJoypadMotion motion && motion.Axis is >= 0 and < JoyAxis.Max) _axes[(int)motion.Axis] = motion.AxisValue;
+    }
+
+    private System.Numerics.Vector2 Axes(JoyAxis x, JoyAxis y) => new(_axes[(int)x], _axes[(int)y]);
+
+    /// <summary>Takes a tick's aim and trigger from a gamepad, if there is one.</summary>
+    private void Padded(float dt)
+    {
+        var turn = Stick.Aim(Axes(JoyAxis.RightX, JoyAxis.RightY), PadDead);
+        if (turn != System.Numerics.Vector2.Zero) Turn(new Vector2(turn.X, turn.Y) * PadSpeed * dt);
+        // One pull of the trigger is one shot, however long it is held.
+        var pulled = _axes[(int)JoyAxis.TriggerRight] > 0.5f;
+        if (pulled && !_trigger && _duel.Phase == Phase.Turn && _duel.Shooter == Side.Left) _click = true;
+        _trigger = pulled;
+    }
+
     private Orders FromKeys()
     {
         var player = Of(Side.Left);
@@ -393,6 +445,8 @@ public partial class Game : Node3D
         var sprint = Input.IsPhysicalKeyPressed(Key.Shift);
         // On a phone the stick gives the same thing: up the screen is forward, and its rim is a sprint.
         if (_touching) { wish = new Vector3(-_touch.Move.Y, 0, _touch.Move.X); sprint = _touch.Sprint; }
+        var stick = Stick.Shape(Axes(JoyAxis.LeftX, JoyAxis.LeftY), PadDead);
+        if (stick != System.Numerics.Vector2.Zero) { wish = new Vector3(-stick.Y, 0, stick.X); sprint |= _axes[(int)JoyAxis.TriggerLeft] > 0.5f; }
         if (sprint && wish != Vector3.Zero) _crouch = _prone = false;
         var orders = new Orders
         {
@@ -417,6 +471,7 @@ public partial class Game : Node3D
             _tape += dt;
             _duel.Tick(dt);
             Trace();
+            if (_bots[0] == null) Padded(dt);
             for (var i = 0; i < 2; i++)
             {
                 var side = (Side)i;
