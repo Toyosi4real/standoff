@@ -36,7 +36,7 @@ public partial class Game : Node3D
     private Hud _hud = null!;
     private Touch _touch = null!;
     private bool _touching;
-    private const string SavePath = "user://profile.json";
+    private const string SavePath = "user://profile.json", FreshPath = "user://profile.new.json";
     private const float TouchSpeed = 0.0034f;
     private Sfx _sfx = null!;
     private Camera3D _camera = null!;
@@ -160,16 +160,20 @@ public partial class Game : Node3D
 
     private static Profile Read()
     {
-        if (!FileAccess.FileExists(SavePath)) return new Profile();
-        using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Read);
+        // On systems that cannot replace a file in one step, stopping part way leaves only the new copy, which is complete.
+        var path = FileAccess.FileExists(SavePath) ? SavePath : FreshPath;
+        if (!FileAccess.FileExists(path)) return new Profile();
+        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
         return Profile.Load(file?.GetAsText());
     }
 
     private void Save()
     {
         if (_simulated || _watching) return;
-        using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write);
-        file?.StoreString(Profile.Save());
+        // Written in full beside the old save and then put in its place, so being closed half way through, or a full disk, costs nothing.
+        bool written;
+        using (var file = FileAccess.Open(FreshPath, FileAccess.ModeFlags.Write)) written = file != null && file.StoreString(Profile.Save());
+        if (!written || DirAccess.RenameAbsolute(FreshPath, SavePath) != Error.Ok) GD.PushWarning("Progress could not be saved.");
     }
 
     /// <summary>Hide the pointer and take its movement as aim, on a computer. A phone has no pointer to hide.</summary>
