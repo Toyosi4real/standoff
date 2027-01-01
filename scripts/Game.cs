@@ -201,8 +201,6 @@ public partial class Game : Node3D
         Wipe();
         // Four seconds of ticks: enough for the aim, the longest flight and the moment after.
         _recorder = new Recorder(Engine.PhysicsTicksPerSecond * 4);
-        foreach (var bullet in _bullets) bullet.Tracer.QueueFree();
-        _bullets.Clear();
         Cast(_hud.Pick);
         var level = Bot.Levels[_hud.Level];
         // A match with nothing drawn says which seed it was played from, so that the same match can be played again.

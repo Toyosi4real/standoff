@@ -238,10 +238,12 @@ public partial class Game
         _hud.Say(_hud.Banner, _hud.Sub, _hud.BannerColour);
     }
 
-    /// <summary>Drops any replay showing or waiting, for when the match is left or begun again.</summary>
+    /// <summary>Drops any replay showing or waiting and any bullet still in the air, for when the match is left or begun again.</summary>
     private void Wipe()
     {
         Close();
         _decider = 0;
+        foreach (var bullet in _bullets) bullet.Tracer.QueueFree();
+        _bullets.Clear();
     }
 }
