@@ -236,6 +236,8 @@ public partial class Game : Node3D
         _hud.Screen = on ? Screen.Paused : Screen.Play; _hud.Refresh();
         Grab(!on);
         _touch.Release();
+        // The pads are put away at once: no tick runs while paused to do it, and a thumb on FIRE or ROLL would be carried out on return.
+        if (on) _touch.Visible = false;
     }
 
     private void Changed(Phase phase)
