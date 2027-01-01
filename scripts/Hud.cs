@@ -237,7 +237,9 @@ public partial class Hud : Control
 
     public override void _Process(double delta)
     {
-        _time += (float)delta; BannerAge += (float)delta;
+        _time += (float)delta;
+        // A banner waits while the game is paused, so whose turn it is can still be read when play goes on.
+        if (Screen != Screen.Paused) BannerAge += (float)delta;
         QueueRedraw();
     }
 
