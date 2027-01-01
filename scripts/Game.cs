@@ -209,6 +209,7 @@ public partial class Game : Node3D
     {
         if (_hud.Screen != Screen.Play || _show != null || _bots[0] != null || _duel.Phase != Phase.Turn || _duel.Shooter != Side.Left) return;
         var player = Of(Side.Left);
+        by *= Profile.AimSpeed;
         player.Aim = new Vector2(
             Mathf.Clamp(player.Aim.X - by.X, Mathf.Pi / 2 - 1.05f, Mathf.Pi / 2 + 1.05f),
             Mathf.Clamp(player.Aim.Y - by.Y, -0.5f, 0.4f));

@@ -309,6 +309,15 @@ var tests = new List<(string Name, Action Run)>
         // A save from before there was a choice has the sound on, and a nonsense one is brought into range.
         Same(Profile.SoundFull, Profile.Load("{\"Credits\":5}").Sound); Same(Profile.SoundFull, Profile.Load("{\"Sound\":40}").Sound); Same(Profile.SoundOff, Profile.Load("{\"Sound\":-1}").Sound);
     }),
+    ("the aim speed goes up a step at a time, comes round to the slowest, and survives saving", () =>
+    {
+        var q = new Profile();
+        Near(1, q.AimSpeed); Same("Aim speed: 100%", q.AimLabel);
+        q.NextAim(); True(q.AimSpeed > 1); Near(q.AimSpeed, Profile.Load(q.Save()).AimSpeed);
+        q.NextAim(); q.NextAim(); Same("Aim speed: 50%", q.AimLabel);
+        q.NextAim(); q.NextAim(); Near(1, q.AimSpeed);
+        Near(1, Profile.Load("{\"AimStep\":\"fast\"}").AimSpeed); Near(2, Profile.Load("{\"AimStep\":99}").AimSpeed); Near(0.5f, Profile.Load("{\"AimStep\":-9}").AimSpeed);
+    }),
     ("a save from before replays, or with a nonsense setting, still loads", () =>
     {
         Same(Profile.ReplaysAll, Profile.Load("{\"Credits\":5}").Replays);

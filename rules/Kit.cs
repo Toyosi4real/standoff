@@ -87,6 +87,16 @@ public sealed class Profile
     /// <summary>Moves the setting on to its next choice.</summary>
     public void NextSound() => Sound = Sound <= SoundOff ? SoundFull : Sound - 1;
 
+    /// <summary>How far the aim turns for a movement of the mouse or a finger, as a place in <see cref="AimSpeeds"/>.</summary>
+    public int AimStep { get; set; } = AimNormal;
+    public const int AimNormal = 2;
+    private static readonly float[] AimSpeeds = { 0.5f, 0.75f, 1, 1.4f, 2 };
+    /// <summary>What a movement is multiplied by before it becomes aim.</summary>
+    [JsonIgnore] public float AimSpeed => AimSpeeds[Math.Clamp(AimStep, 0, AimSpeeds.Length - 1)];
+    [JsonIgnore] public string AimLabel => $"Aim speed: {MathF.Round(AimSpeed * 100)}%";
+    /// <summary>Moves the setting on to the next faster choice, and from the fastest to the slowest.</summary>
+    public void NextAim() => AimStep = (AimStep + 1) % AimSpeeds.Length;
+
     /// <summary>The opponent last chosen on the menu, from the easiest at 0 to the hardest at <see cref="OpponentTop"/>.</summary>
     public int Opponent { get; set; } = 1;
     /// <summary>Which of the fighters the player last chose to play as.</summary>
@@ -190,6 +200,7 @@ public sealed class Profile
                     case nameof(Duels): profile.Duels = Whole(value) ?? profile.Duels; break;
                     case nameof(Replays): profile.Replays = Whole(value) ?? profile.Replays; break;
                     case nameof(Sound): profile.Sound = Whole(value) ?? profile.Sound; break;
+                    case nameof(AimStep): profile.AimStep = Whole(value) ?? profile.AimStep; break;
                     case nameof(Opponent): profile.Opponent = Whole(value) ?? profile.Opponent; break;
                     case nameof(Fighter): profile.Fighter = Whole(value) ?? profile.Fighter; break;
                     case nameof(Equipped): if (value.ValueKind == JsonValueKind.String) profile.Equipped = value.GetString()!; break;
@@ -206,6 +217,7 @@ public sealed class Profile
         profile.Wins = Math.Clamp(profile.Wins, 0, profile.Duels);
         profile.Replays = Math.Clamp(profile.Replays, ReplaysOff, ReplaysAll);
         profile.Sound = Math.Clamp(profile.Sound, SoundOff, SoundFull);
+        profile.AimStep = Math.Clamp(profile.AimStep, 0, AimSpeeds.Length - 1);
         profile.Opponent = Math.Clamp(profile.Opponent, 0, OpponentTop);
         profile.Fighter = Math.Clamp(profile.Fighter, 0, FighterTop);
         foreach (var gun in profile.Guns.Keys.ToList())
