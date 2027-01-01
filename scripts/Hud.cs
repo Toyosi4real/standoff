@@ -38,6 +38,7 @@ public partial class Hud : Control
     private VBoxContainer _guns = null!, _skills = null!;
     private readonly Button[] _levels = new Button[3], _picks = new Button[2], _replays = new Button[2], _sounds = new Button[2];
     private Button _aim = null!;
+    private string _walk = "", _aside = "", _crouch = "", _crawl = "";
     private float _time;
     /// <summary>The button the keyboard lands on first on each screen.</summary>
     private Button _start = null!, _resume = null!, _again = null!, _back = null!;
@@ -53,6 +54,8 @@ public partial class Hud : Control
         MouseFilter = MouseFilterEnum.Ignore;
         ProcessMode = ProcessModeEnum.Always;
         var file = GD.Load<FontFile>("res://assets/fonts/Archivo.woff2");
+        _walk = string.Join(" ", Array.ConvertAll(new[] { Key.W, Key.A, Key.S, Key.D }, Printed));
+        _aside = $"{Printed(Key.A)} {Printed(Key.D)}"; _crouch = Printed(Key.C); _crawl = Printed(Key.X);
         _bold = Weight(file, 800); _medium = Weight(file, 500);
 
         _menu = Column(0.5f, 230);
@@ -100,6 +103,19 @@ public partial class Hud : Control
         back.AnchorLeft = back.AnchorRight = 0.5f; back.AnchorTop = back.AnchorBottom = 1; back.OffsetLeft = -150; back.OffsetRight = 150; back.OffsetTop = -84; back.OffsetBottom = -28;
         _armoury.AddChild(back);
         Refresh();
+    }
+
+    /// <summary>
+    /// What is printed on a key. The game goes by where a key is, so on a French keyboard the keys it calls W A S D carry the
+    /// letters Z Q S D, and the hints must say those.
+    /// </summary>
+    private static string Printed(Key key)
+    {
+        var plain = key.ToString();
+        // With nothing drawn there is no keyboard to ask about.
+        if (DisplayServer.GetName() == "headless") return plain;
+        var name = OS.GetKeycodeString(DisplayServer.KeyboardGetLabelFromPhysical(key));
+        return name == "" ? plain : name.ToUpperInvariant();
     }
 
     private static Font Weight(FontFile file, int weight)
@@ -401,7 +417,7 @@ public partial class Hud : Control
 
         if (!Touching)
         {
-            var hint = mine ? "MOUSE  aim     CLICK  fire     A D  step aside" : "W A S D  move     SHIFT  sprint     SPACE  roll     C  crouch     X  crawl";
+            var hint = mine ? $"MOUSE  aim     CLICK  fire     {_aside}  step aside" : $"{_walk}  move     SHIFT  sprint     SPACE  roll     {_crouch}  crouch     {_crawl}  crawl";
             Text(_medium, hint, new Vector2(size.X - 44, size.Y - 46), 14, Dim, HorizontalAlignment.Right);
         }
 
@@ -464,7 +480,7 @@ public partial class Hud : Control
 
     private void Keys(Vector2 size)
     {
-        var rows = new[] { ("W A S D", "move"), ("SHIFT", "sprint"), ("SPACE", "roll"), ("C", "crouch"), ("X", "crawl"), ("MOUSE", "aim and fire"), ("ESC", "pause") };
+        var rows = new[] { (_walk, "move"), ("SHIFT", "sprint"), ("SPACE", "roll"), (_crouch, "crouch"), (_crawl, "crawl"), ("MOUSE", "aim and fire"), ("ESC", "pause") };
         var x = 46f; var y = size.Y - 46 - rows.Length * 24;
         Text(_bold, "CONTROLS", new Vector2(x, y - 14), 12, Dim, HorizontalAlignment.Left, 2);
         foreach (var (key, what) in rows)

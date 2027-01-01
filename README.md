@@ -63,6 +63,8 @@ To build for Android or iPhone, use Godot's Project, Export menu. That needs God
 | Start, or play again | Enter | Start the duel, Play again | Play again, with A |
 | Work the menus | Mouse, or Tab and the arrow keys with Enter | Tap | Stick or cross, with A |
 
+The keys go by where they are and not by their letters, so on a French keyboard moving is Z Q S D. The hints on the screen show the letters your keyboard has.
+
 The gamepad's buttons are named as on an Xbox pad. On others they are the ones in the same places.
 
 ## How it is put together
