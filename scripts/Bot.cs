@@ -27,7 +27,7 @@ public struct Sight
     public List<Cover> Covers;
 }
 
-/// <summary>The computer opponent. It sees only what a person would: where the laser is, and whether a shot is being charged.</summary>
+/// <summary>The computer opponent. To dodge it goes by what a person would see: where the laser is, and whether a shot is being charged. To shoot it reads where the other fighter is, in sight or not.</summary>
 public sealed class Bot
 {
     /// <param name="Track">How quickly the aim follows the target.</param>
