@@ -358,7 +358,8 @@ public partial class Game : Node3D
                 case Key.Space when _hud.Screen == Screen.Play: _rollKey = true; break;
                 case Key.C when _hud.Screen == Screen.Play: _crouch = !_crouch; _prone = false; break;
                 case Key.X or Key.Z when _hud.Screen == Screen.Play: _prone = !_prone; _crouch = false; break;
-                case Key.Enter when _hud.Screen is Screen.Menu or Screen.Over: Begin(); break;
+                // With the keyboard on a button, Enter presses that button instead.
+                case Key.Enter when _hud.Screen is Screen.Menu or Screen.Over && GetViewport().GuiGetFocusOwner() == null: Begin(); break;
             }
         }
         if (_hud.Screen != Screen.Play || _bots[0] != null) return;

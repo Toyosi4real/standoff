@@ -36,6 +36,11 @@ public partial class Hud : Control
     private VBoxContainer _guns = null!, _skills = null!;
     private readonly Button[] _levels = new Button[3], _picks = new Button[2], _replays = new Button[2];
     private float _time;
+    /// <summary>The button the keyboard lands on first on each screen.</summary>
+    private Button _start = null!, _resume = null!, _again = null!, _back = null!;
+    /// <summary>The buttons on each row of the armoury. They are made again after every purchase.</summary>
+    private readonly System.Collections.Generic.List<Button[]> _rows = new();
+    private Screen _shown;
 
     private static readonly Color Ink = new(0.96f, 0.95f, 0.92f), Dim = new(0.96f, 0.95f, 0.92f, 0.62f), Panel = new(0.07f, 0.075f, 0.07f, 0.78f), Line = new(1, 1, 1, 0.14f);
 
@@ -57,7 +62,7 @@ public partial class Hud : Control
         foreach (var (name, i) in new[] { ("Mason", 0), ("Kira", 1) }) { _picks[i] = Plain(name, () => { Pick = i; Profile.Fighter = i; Refresh(); Changed?.Invoke(); }); picks.AddChild(_picks[i]); }
         _menu.AddChild(picks);
         _menu.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
-        _menu.AddChild(Main("Start the duel", () => Start?.Invoke()));
+        _menu.AddChild(_start = Main("Start the duel", () => Start?.Invoke()));
         _menu.AddChild(Plain("Armoury and training", () => { Screen = Screen.Armoury; Refresh(); }));
         // The one setting shares a row with Quit, so the menu stays as tall as it was.
         var last = Row();
@@ -66,12 +71,12 @@ public partial class Hud : Control
         _menu.AddChild(last);
 
         _pause = Column(0.5f, 200);
-        _pause.AddChild(Main("Resume", () => Resume?.Invoke()));
+        _pause.AddChild(_resume = Main("Resume", () => Resume?.Invoke()));
         _pause.AddChild(_replays[1] = Plain("", NextReplays));
         _pause.AddChild(Plain("Leave the match", () => Leave?.Invoke()));
 
         _over = Column(0.62f, 200);
-        _over.AddChild(Main("Play again", () => Start?.Invoke()));
+        _over.AddChild(_again = Main("Play again", () => Start?.Invoke()));
         _over.AddChild(Plain("Armoury and training", () => { Leave?.Invoke(); Screen = Screen.Armoury; Refresh(); }));
         _over.AddChild(Plain("Back to the menu", () => Leave?.Invoke()));
 
@@ -85,7 +90,7 @@ public partial class Hud : Control
         _guns = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; _guns.AddThemeConstantOverride("separation", 10);
         _skills = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; _skills.AddThemeConstantOverride("separation", 10);
         columns.AddChild(_guns); columns.AddChild(_skills);
-        var back = Plain("Back", () => { Screen = Screen.Menu; Refresh(); });
+        var back = _back = Plain("Back", () => { Screen = Screen.Menu; Refresh(); });
         back.AnchorLeft = back.AnchorRight = 0.5f; back.AnchorTop = back.AnchorBottom = 1; back.OffsetLeft = -150; back.OffsetRight = 150; back.OffsetTop = -84; back.OffsetBottom = -28;
         _armoury.AddChild(back);
         Refresh();
@@ -129,7 +134,7 @@ public partial class Hud : Control
     // Buttons are tall enough for a thumb.
     private Button Make(string text, Action? pressed, Color fill, Color ink, Color edge, int size = 18)
     {
-        var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, 56), SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None, Disabled = pressed == null };
+        var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, 56), SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = pressed == null ? FocusModeEnum.None : FocusModeEnum.All, Disabled = pressed == null };
         button.AddThemeFontOverride("font", _bold); button.AddThemeFontSizeOverride("font_size", size);
         Paint(button, fill, ink, edge);
         if (pressed != null) button.Pressed += pressed;
@@ -142,6 +147,8 @@ public partial class Hud : Control
         button.AddThemeStyleboxOverride("normal", Box(fill));
         button.AddThemeStyleboxOverride("hover", Box(fill.Lightened(0.1f)));
         button.AddThemeStyleboxOverride("pressed", Box(fill.Darkened(0.12f)));
+        // The button the keyboard is on wears a pale ring just outside its edge, which shows on the dark buttons and the amber ones alike.
+        button.AddThemeStyleboxOverride("focus", new StyleBoxFlat { DrawCenter = false, BorderColor = Ink, BorderWidthBottom = 2, BorderWidthTop = 2, BorderWidthLeft = 2, BorderWidthRight = 2, CornerRadiusBottomLeft = 7, CornerRadiusBottomRight = 7, CornerRadiusTopLeft = 7, CornerRadiusTopRight = 7, ExpandMarginBottom = 4, ExpandMarginTop = 4, ExpandMarginLeft = 4, ExpandMarginRight = 4 });
         button.AddThemeStyleboxOverride("disabled", Box(new Color(1, 1, 1, 0.03f)));
         foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" }) button.AddThemeColorOverride(state, ink);
         button.AddThemeColorOverride("font_disabled_color", new Color(1, 1, 1, 0.35f));
@@ -172,10 +179,16 @@ public partial class Hud : Control
         foreach (var action in actions) { action.SizeFlagsHorizontal = SizeFlags.ShrinkEnd; action.CustomMinimumSize = new Vector2(132, 52); row.AddChild(action); }
         card.AddChild(row);
         into.AddChild(card);
+        _rows.Add(actions);
     }
 
     private void Stock()
     {
+        // The keyboard's place, to be found again among the new buttons.
+        var held = GetViewport().GuiGetFocusOwner() as Button;
+        var at = held == null ? -1 : _rows.FindIndex(row => Array.IndexOf(row, held) >= 0);
+        var along = at < 0 ? 0 : Array.IndexOf(_rows[at], held);
+        _rows.Clear();
         foreach (var child in _guns.GetChildren()) child.QueueFree();
         foreach (var child in _skills.GetChildren()) child.QueueFree();
         _guns.AddChild(Write("WEAPONS", 13, Dim, true));
@@ -209,6 +222,11 @@ public partial class Hud : Control
             Entry(_skills, name, about, Profile.Level(skill), Profile.Top(skill), false, action);
         }
         _skills.AddChild(Write("Credits come from duels: more for a win, more against a harder opponent. Nothing here costs real money.", 13, Dim));
+        if (at < 0) return;
+        // The same button if it can still be pressed, or else another on its row, or else the way out.
+        var place = _rows[at];
+        var next = along < place.Length && !place[along].Disabled ? place[along] : Array.Find(place, button => !button.Disabled) ?? _back;
+        next.GrabFocus();
     }
 
     private void NextReplays()
@@ -226,11 +244,36 @@ public partial class Hud : Control
 
     public void Refresh()
     {
+        var keyed = GetViewport().GuiGetFocusOwner() != null;
         for (var i = 0; i < 3; i++) Paint(_levels[i], i == Level ? new Color(Arena.Accent, 0.22f) : new Color(0, 0, 0, 0.45f), i == Level ? Arena.Accent : Ink, i == Level ? Arena.Accent : new Color(1, 1, 1, 0.22f));
         for (var i = 0; i < 2; i++) Paint(_picks[i], i == Pick ? new Color(Arena.Accent, 0.22f) : new Color(0, 0, 0, 0.45f), i == Pick ? Arena.Accent : Ink, i == Pick ? Arena.Accent : new Color(1, 1, 1, 0.22f));
         foreach (var button in _replays) button.Text = Profile.ReplaysLabel;
         _menu.Visible = Screen == Screen.Menu; _pause.Visible = Screen == Screen.Paused; _over.Visible = Screen == Screen.Over; _armoury.Visible = Screen == Screen.Armoury;
         if (Screen == Screen.Armoury) Stock();
+        // Someone working the menus from the keyboard is put on the next screen's first button, not left nowhere.
+        if (Screen != _shown && keyed) First()?.GrabFocus();
+        _shown = Screen;
+    }
+
+    private Button? First() => Screen switch { Screen.Menu => _start, Screen.Paused => _resume, Screen.Over => _again, Screen.Armoury => _back, _ => null };
+
+    /// <summary>The first press of Tab or an arrow on a menu puts the keyboard on a button. From there Godot moves it about.</summary>
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (GetViewport().GuiGetFocusOwner() != null || First() is not { } first) return;
+        foreach (var way in new[] { "ui_focus_next", "ui_focus_prev", "ui_down", "ui_up", "ui_left", "ui_right" })
+        {
+            if (!@event.IsActionPressed(way)) continue;
+            first.GrabFocus();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+    }
+
+    /// <summary>A click or a tap leaves no button waiting for the keyboard, so Enter still starts the duel after one.</summary>
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton { Pressed: false }) Callable.From(() => GetViewport()?.GuiReleaseFocus()).CallDeferred();
     }
 
     public void Say(string banner, string sub, Color colour) { Banner = banner; Sub = sub; BannerColour = colour; BannerAge = 0; }
