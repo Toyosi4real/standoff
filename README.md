@@ -115,6 +115,7 @@ plays that same match again, line for line, on the same machine and build. It is
 ## Limits
 
 - It has been run on a Mac. The phone layout and touch handling were tried there with the mouse standing in for a finger, not yet on an Android phone or an iPhone.
+- The gamepad was tried with presses made by a script, not yet with a pad in the hand, and the key names have not been seen on a keyboard of another layout.
 - The replay has been checked by tests of its recording, measurements, timeline and camera path, and by whole matches run with nothing drawn; how it looks on screen has had less time than the rest.
 - One yard, two fighters, one opponent at a time, no online play.
 - The free animation pack has no crawl, so crawling uses its swimming motion laid along the ground.

@@ -420,6 +420,9 @@ public partial class Game : Node3D
     public override void _Input(InputEvent @event)
     {
         if (@event is InputEventJoypadMotion motion && motion.Axis is >= 0 and < JoyAxis.Max) _axes[(int)motion.Axis] = motion.AxisValue;
+        // The hints follow whichever was used last. A stick's small stirrings at rest are not use.
+        if (@event is InputEventJoypadButton || (@event is InputEventJoypadMotion moved && Mathf.Abs(moved.AxisValue) > 0.5f)) _hud.Padded = true;
+        else if (@event is InputEventKey or InputEventMouseButton or InputEventMouseMotion) _hud.Padded = false;
     }
 
     private System.Numerics.Vector2 Axes(JoyAxis x, JoyAxis y) => new(_axes[(int)x], _axes[(int)y]);

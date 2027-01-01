@@ -16,6 +16,8 @@ public partial class Hud : Control
     public Profile Profile = new();
     public int Level = 1, Pick, Pay;
     public bool Locked, Charging, Touching;
+    /// <summary>The player's last order came from a gamepad, so the hints name its buttons.</summary>
+    public bool Padded;
     public string Banner = "", Sub = "";
     public float BannerAge = 99;
     public Color BannerColour = Colors.White;
@@ -417,7 +419,8 @@ public partial class Hud : Control
 
         if (!Touching)
         {
-            var hint = mine ? $"MOUSE  aim     CLICK  fire     {_aside}  step aside" : $"{_walk}  move     SHIFT  sprint     SPACE  roll     {_crouch}  crouch     {_crawl}  crawl";
+            var hint = Padded ? mine ? "RIGHT STICK  aim     RT  fire     LEFT STICK  step aside" : "LEFT STICK  move     LT  sprint     A  roll     B  crouch     X  crawl"
+                : mine ? $"MOUSE  aim     CLICK  fire     {_aside}  step aside" : $"{_walk}  move     SHIFT  sprint     SPACE  roll     {_crouch}  crouch     {_crawl}  crawl";
             Text(_medium, hint, new Vector2(size.X - 44, size.Y - 46), 14, Dim, HorizontalAlignment.Right);
         }
 
@@ -447,7 +450,7 @@ public partial class Hud : Control
         var edge = 40 * scale + 6;
         DrawCircle(new Vector2(edge + 6 * scale, band / 2), 6 * scale, new Color(Arena.Theirs, 0.6f + 0.4f * Mathf.Sin(_time * 5)));
         Text(_bold, "REPLAY", new Vector2(edge + 22 * scale, band / 2 + 7 * scale), (int)(20 * scale), Ink, HorizontalAlignment.Left, 4);
-        Text(_medium, Touching ? "Tap to skip" : "Any key or click to skip", new Vector2(size.X - edge, size.Y - band / 2 + 5 * scale), (int)(15 * scale), Dim, HorizontalAlignment.Right);
+        Text(_medium, Touching ? "Tap to skip" : Padded ? "Any button to skip" : "Any key or click to skip", new Vector2(size.X - edge, size.Y - band / 2 + 5 * scale), (int)(15 * scale), Dim, HorizontalAlignment.Right);
         if (card.Shown <= 0) return;
 
         var tint = card.Struck ? Arena.Theirs : Arena.Accent;
@@ -480,7 +483,7 @@ public partial class Hud : Control
 
     private void Keys(Vector2 size)
     {
-        var rows = new[] { (_walk, "move"), ("SHIFT", "sprint"), ("SPACE", "roll"), (_crouch, "crouch"), (_crawl, "crawl"), ("MOUSE", "aim and fire"), ("ESC", "pause") };
+        var rows = Padded ? new[] { ("L STICK", "move"), ("LT", "sprint"), ("A", "roll"), ("B", "crouch"), ("X", "crawl"), ("R STICK", "aim"), ("RT", "fire"), ("START", "pause") } : new[] { (_walk, "move"), ("SHIFT", "sprint"), ("SPACE", "roll"), (_crouch, "crouch"), (_crawl, "crawl"), ("MOUSE", "aim and fire"), ("ESC", "pause") };
         var x = 46f; var y = size.Y - 46 - rows.Length * 24;
         Text(_bold, "CONTROLS", new Vector2(x, y - 14), 12, Dim, HorizontalAlignment.Left, 2);
         foreach (var (key, what) in rows)
