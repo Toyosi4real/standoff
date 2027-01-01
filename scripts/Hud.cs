@@ -219,7 +219,7 @@ public partial class Hud : Control
         {
             (Skill.Armour, "Body armour", kit.Plates == 0 ? "No plates. The first hit ends the round." : $"{kit.Plates} plate{(kit.Plates == 1 ? "" : "s")} a match. Each stops one bullet."),
             (Skill.Strength, "Strength", $"Move {(kit.Speed - 1) * 100:0}% faster, roll {(kit.RollReach - 1) * 100:0}% further."),
-            (Skill.Stamina, "Stamina", $"{(kit.StaminaPool - 1) * 100:0}% more to spend, back {(kit.Recovery - 1) * 100:0}% sooner."),
+            (Skill.Stamina, "Stamina", $"{(kit.StaminaPool - 1) * 100:0}% more to spend, back {(kit.Recovery - 1) * 100:0}% faster."),
             (Skill.Focus, "Focus", $"The gun drifts {(1 - kit.Steadiness) * 100:0}% less in your hand."),
         })
         {
