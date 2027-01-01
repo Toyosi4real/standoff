@@ -20,6 +20,8 @@ public partial class Hud : Control
     public float BannerAge = 99;
     public Color BannerColour = Colors.White;
     public event Action? Start, Resume, Leave, Quit, Changed;
+    /// <summary>Raised when any button is pressed, for its sound.</summary>
+    public event Action? Pressed;
     /// <summary>Raised when a setting was changed and should be kept.</summary>
     public event Action? Kept;
     /// <summary>What to draw over a replay, or null when none is showing.</summary>
@@ -137,7 +139,7 @@ public partial class Hud : Control
         var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, 56), SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = pressed == null ? FocusModeEnum.None : FocusModeEnum.All, Disabled = pressed == null };
         button.AddThemeFontOverride("font", _bold); button.AddThemeFontSizeOverride("font_size", size);
         Paint(button, fill, ink, edge);
-        if (pressed != null) button.Pressed += pressed;
+        if (pressed != null) { button.Pressed += () => Pressed?.Invoke(); button.Pressed += pressed; }
         return button;
     }
 

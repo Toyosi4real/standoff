@@ -84,6 +84,7 @@ public partial class Game : Node3D
         _touch.Aim += drag => Turn(drag * TouchSpeed);
         _touch.Tap += () => _show?.Timeline.Skip();
         _hud.Kept += Save;
+        _hud.Pressed += () => _sfx.Play("click", -6);
         _hud.Changed += () => { Save(); if (_hud.Screen is Screen.Menu or Screen.Armoury) Cast(_hud.Pick); };
         _touching = DisplayServer.IsTouchscreenAvailable();
         _hud.Start += Begin;
