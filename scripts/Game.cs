@@ -97,7 +97,17 @@ public partial class Game : Node3D
         foreach (var argument in OS.GetCmdlineUserArgs())
         {
             if (argument == "--sim") _simulated = true;
-            if (argument.StartsWith("--level=")) _hud.Level = Mathf.Clamp(argument[8..].ToInt(), 0, 2);
+            if (argument.StartsWith("--level="))
+            {
+                // Read as anything else it would quietly be the easiest opponent, whatever was meant.
+                if (!int.TryParse(argument[8..], out var asked) || asked < 0 || asked >= Bot.Levels.Length)
+                {
+                    GD.PrintErr($"{argument} is not a level. Give --level=0, --level=1 or --level=2.");
+                    GetTree().Quit(2);
+                    return;
+                }
+                _hud.Level = asked;
+            }
             if (argument.StartsWith("--seed=") && (!ulong.TryParse(argument[7..], out _seed) || _seed == 0))
             {
                 // A seed that cannot be read would quietly play some other match than the one asked for.
