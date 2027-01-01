@@ -763,6 +763,50 @@ var tests = new List<(string Name, Action Run)>
         r.Clear();
         True(r.Latest(1.27f, 0.05f) == null);
     }),
+    ("holding sprint on an empty bar gives a walk and then a proper run, not a change every tick", () =>
+    {
+        var s = new Stamina();
+        var changes = 0; var was = true; var shortest = int.MaxValue; var since = 0;
+        for (var i = 0; i < 60 * 30; i++)
+        {
+            var now = s.Pass(1 / 60f, true);
+            True(s.Left is > 0 and <= 1);
+            if (now == was) { since++; continue; }
+            if (changes++ > 0) shortest = Math.Min(shortest, since);
+            was = now; since = 0;
+        }
+        // Each spell of running or walking lasts at least half a second.
+        True(changes >= 4 && changes < 40); True(shortest >= 30);
+    }),
+    ("sprinting lasts as long as the bar, and a full bar comes back with rest", () =>
+    {
+        var s = new Stamina();
+        var ran = 0f;
+        while (s.Pass(0.01f, true)) ran += 0.01f;
+        Near((1 - Stamina.Spent) / Stamina.SprintDrain, ran, 0.05f);
+        // Out of breath: asking again straight away is refused, and is a rest all the same.
+        var low = s.Left; True(!s.Pass(0.01f, true)); True(s.Left > low);
+        s.Pass(60, false); Near(1, s.Left); True(s.Pass(0.01f, true));
+    }),
+    ("a roll is paid for in full or not made", () =>
+    {
+        var s = new Stamina();
+        True(s.Roll() && s.Roll() && s.Roll()); Near(0.1f, s.Left);
+        True(!s.Roll()); Near(0.1f, s.Left);
+        s.Fill(); Near(1, s.Left);
+        // A pool nearly twice the size holds twice as many rolls.
+        var trained = new Stamina(1.9f, 1.6f); var rolls = 0;
+        while (trained.Roll()) rolls++;
+        Same(6, rolls);
+    }),
+    ("training makes a sprint longer and what it cost come back faster", () =>
+    {
+        var plain = new Stamina(); var kit = Loadout.Build(Weapon.All[0], 0, 0, 0, Profile.SkillTop, 0);
+        var trained = new Stamina(kit.StaminaPool, kit.Recovery);
+        plain.Pass(2, true); trained.Pass(2, true);
+        True(trained.Left > plain.Left);
+        True((1 - trained.Left) / (Stamina.Rest * kit.Recovery / kit.StaminaPool) < (1 - plain.Left) / Stamina.Rest);
+    }),
 };
 
 var failed = 0;

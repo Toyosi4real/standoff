@@ -25,7 +25,9 @@ public partial class Fighter : CharacterBody3D
     public bool Rolling => _roll > 0;
     public bool Aiming { get; private set; }
     public bool Down { get; private set; }
-    public float Stamina { get; private set; } = 1;
+    /// <summary>The share of the stamina bar that is left.</summary>
+    public float Stamina => _stamina.Left;
+    private Stamina _stamina = new();
     /// <summary>Which way the gun points, as yaw and pitch in radians.</summary>
     public Vector2 Aim;
     /// <summary>The small drift of a gun held in the hand, added to the aim.</summary>
@@ -161,7 +163,7 @@ public partial class Fighter : CharacterBody3D
 
     public void Reset(Vector3 at, Vector3 facing)
     {
-        GlobalPosition = at; Velocity = Vector3.Zero; Facing = facing; Down = false; Aiming = false; Stamina = 1; _roll = 0; _lock = 0; _stagger = 0;
+        GlobalPosition = at; Velocity = Vector3.Zero; Facing = facing; Down = false; Aiming = false; _stamina = new Stamina(Kit.StaminaPool, Kit.Recovery); _roll = 0; _lock = 0; _stagger = 0;
         Stance = Stance.Stand; Aim = new Vector2(Mathf.Atan2(facing.X, facing.Z), 0);
         Reshape(); Show("Idle", 0);
         ResetPhysicsInterpolation();
@@ -193,12 +195,12 @@ public partial class Fighter : CharacterBody3D
     }
 
     /// <summary>The share of a full stamina bar one roll costs.</summary>
-    public float RollCost => 0.3f / Kit.StaminaPool;
+    public float RollCost => _stamina.RollShare;
 
     public bool Roll(Vector3 direction)
     {
-        if (Down || Rolling || Aiming || _stagger > 0 || Stamina < RollCost || direction.LengthSquared() < 0.01f) return false;
-        Stance = Stance.Stand; _roll = RollTime; _rollDir = direction.Normalized(); Stamina -= 0.3f / Kit.StaminaPool; Facing = _rollDir;
+        if (Down || Rolling || Aiming || _stagger > 0 || direction.LengthSquared() < 0.01f || !_stamina.Roll()) return false;
+        Stance = Stance.Stand; _roll = RollTime; _rollDir = direction.Normalized(); Facing = _rollDir;
         Reshape(); Show("Roll", 0.08f, 1.25f);
         return true;
     }
@@ -241,10 +243,9 @@ public partial class Fighter : CharacterBody3D
         else
         {
             var moving = wish.LengthSquared() > 0.02f;
-            sprint = sprint && moving && Stance == Stance.Stand && Stamina > 0.05f;
+            sprint = _stamina.Pass(dt, sprint && moving && Stance == Stance.Stand);
             var speed = Kit.Speed * Stance switch { Stance.Crouch => CrouchSpeed, Stance.Prone => CrawlSpeed, _ => sprint ? SprintSpeed : WalkSpeed };
             velocity = wish * speed;
-            Stamina = Mathf.Clamp(Stamina + dt * (sprint ? -0.22f / Kit.StaminaPool : 0.16f * Kit.Recovery / Kit.StaminaPool), 0, 1);
             if (moving)
             {
                 var want = wish.Normalized();
