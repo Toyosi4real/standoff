@@ -426,7 +426,8 @@ public partial class Game : Node3D
         else
         {
             me.SetStance(orders.Stance);
-            if (orders.Roll && me.Roll(orders.RollDirection)) _sfx.Play("roll", -8);
+            // Like walking, rolling waits for the turn. One begun in the countdown would also carry a shooter rolling into their own shot.
+            if (orders.Roll && _duel.Phase == Phase.Turn && me.Roll(orders.RollDirection)) _sfx.Play("roll", -8);
         }
         me.Drive(_duel.Phase == Phase.Turn ? orders.Wish : Vector3.Zero, orders.Sprint, dt);
     }
