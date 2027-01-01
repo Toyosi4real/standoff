@@ -685,9 +685,17 @@ var tests = new List<(string Name, Action Run)>
     {
         foreach (var text in new[] { "[1,2,3]", "7", "\"profile\"", "null", "{\"Credits\":500", "{\"Credits\":500}{\"Credits\":900}", "\0\0\0\0" })
         {
-            var q = Profile.Load(text);
+            var q = Profile.Load(text, out var readable);
+            True(!readable);
             Same(0, q.Credits); Same("service", q.Equipped); True(q.Owns("service")); Same(1, q.Guns.Count);
         }
+    }),
+    ("a save with odd entries still counts as readable, and one that is empty does not", () =>
+    {
+        Profile.Load("{\"Credits\":\"lots\",\"Guns\":7}", out var readable); True(readable);
+        Profile.Load(new Profile().Save(), out readable); True(readable);
+        Profile.Load("  ", out readable); True(!readable);
+        Profile.Load(null, out readable); True(!readable);
     }),
     ("every level of gunsmith work betters every gun in each respect, and leaves it a gun", () =>
     {

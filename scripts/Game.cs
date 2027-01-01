@@ -36,7 +36,8 @@ public partial class Game : Node3D
     private Hud _hud = null!;
     private Touch _touch = null!;
     private bool _touching;
-    private const string SavePath = "user://profile.json", FreshPath = "user://profile.new.json";
+    private const string SavePath = "user://profile.json", FreshPath = "user://profile.new.json", DamagedPath = "user://profile.damaged.json";
+    private bool _unreadable;
     private const float TouchSpeed = 0.0034f;
     private Sfx _sfx = null!;
     private Camera3D _camera = null!;
@@ -158,18 +159,23 @@ public partial class Game : Node3D
     /// <summary>The player's saved progress.</summary>
     public Profile Profile = new();
 
-    private static Profile Read()
+    private Profile Read()
     {
         // On systems that cannot replace a file in one step, stopping part way leaves only the new copy, which is complete.
         var path = FileAccess.FileExists(SavePath) ? SavePath : FreshPath;
         if (!FileAccess.FileExists(path)) return new Profile();
         using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
-        return Profile.Load(file?.GetAsText());
+        var profile = Profile.Load(file?.GetAsText(), out var readable);
+        _unreadable = !readable;
+        return profile;
     }
 
     private void Save()
     {
         if (_simulated || _watching) return;
+        // A save that could not be read is kept under another name rather than written over: it may still be mended by hand.
+        if (_unreadable && FileAccess.FileExists(SavePath)) DirAccess.RenameAbsolute(SavePath, DamagedPath);
+        _unreadable = false;
         // Written in full beside the old save and then put in its place, so being closed half way through, or a full disk, costs nothing.
         bool written;
         using (var file = FileAccess.Open(FreshPath, FileAccess.ModeFlags.Write)) written = file != null && file.StoreString(Profile.Save());

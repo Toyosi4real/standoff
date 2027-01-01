@@ -160,8 +160,12 @@ public sealed class Profile
     /// Reads a saved profile. Text that is not a save at all gives a fresh start rather than a crash. In text that is one,
     /// each entry is read on its own, so one that makes no sense is passed over and the rest of the progress is kept.
     /// </summary>
-    public static Profile Load(string? text)
+    public static Profile Load(string? text) => Load(text, out _);
+
+    /// <param name="readable">False if the text is not a save, and what came back is a fresh start in its place.</param>
+    public static Profile Load(string? text, out bool readable)
     {
+        readable = false;
         var profile = new Profile();
         if (string.IsNullOrWhiteSpace(text)) return profile;
         try
@@ -187,6 +191,7 @@ public sealed class Profile
             }
         }
         catch (JsonException) { return new Profile(); }
+        readable = true;
 
         profile.Credits = Math.Max(0, profile.Credits);
         profile.Duels = Math.Max(0, profile.Duels);
