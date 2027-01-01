@@ -447,7 +447,7 @@ public partial class Hud : Control
         var y = size.Y - band - 78 * scale + (1 - card.Shown) * 14;
         var big = (int)(64 * scale);
         // A long headline on a narrow screen is brought down to fit.
-        var wide = new FontVariation { BaseFont = _bold, SpacingGlyph = 5 }.GetStringSize(card.Headline, HorizontalAlignment.Left, -1, big).X;
+        var wide = Spaced(_bold, 5).GetStringSize(card.Headline, HorizontalAlignment.Left, -1, big).X;
         if (wide > size.X - 2 * edge) big = (int)(big * (size.X - 2 * edge) / wide);
         Text(_bold, card.Headline, new Vector2(mid + 2, y + 3), big, new Color(0, 0, 0, 0.55f * card.Shown), spacing: 5);
         Text(_bold, card.Headline, new Vector2(mid, y), big, new Color(tint, card.Shown), spacing: 5);
@@ -477,7 +477,8 @@ public partial class Hud : Control
 
     private void Plate(Rect2 rect)
     {
-        DrawStyleBox(new StyleBoxFlat { BgColor = Panel, BorderColor = Line, BorderWidthBottom = 1, BorderWidthTop = 1, BorderWidthLeft = 1, BorderWidthRight = 1, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6, CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6 }, rect);
+        _plate ??= new StyleBoxFlat { BgColor = Panel, BorderColor = Line, BorderWidthBottom = 1, BorderWidthTop = 1, BorderWidthLeft = 1, BorderWidthRight = 1, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6, CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6 };
+        DrawStyleBox(_plate, rect);
     }
 
     private void Pips(Vector2 at, int direction, int won, int needed, Color colour)
@@ -500,10 +501,19 @@ public partial class Hud : Control
         }
     }
 
+    // Kept between frames. A font made afresh has to shape its text afresh as well, which was most of the cost of drawing the screen.
+    private StyleBoxFlat? _plate;
+    private readonly System.Collections.Generic.Dictionary<(Font, int), FontVariation> _spaced = new();
+
+    private FontVariation Spaced(Font font, int spacing)
+    {
+        if (!_spaced.TryGetValue((font, spacing), out var made)) _spaced[(font, spacing)] = made = new FontVariation { BaseFont = font, SpacingGlyph = spacing };
+        return made;
+    }
+
     private void Text(Font font, string text, Vector2 at, int size, Color colour, HorizontalAlignment align = HorizontalAlignment.Center, int spacing = 0)
     {
-        var drawn = font;
-        if (spacing != 0) drawn = new FontVariation { BaseFont = font, SpacingGlyph = spacing };
+        var drawn = spacing == 0 ? font : Spaced(font, spacing);
         var width = drawn.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
         var x = align switch { HorizontalAlignment.Center => at.X - width / 2, HorizontalAlignment.Right => at.X - width, _ => at.X };
         DrawString(drawn, new Vector2(x, at.Y), text, HorizontalAlignment.Left, -1, size, colour);
